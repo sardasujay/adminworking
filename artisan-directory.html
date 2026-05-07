@@ -1,0 +1,408 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Handcrafted Artisan Directory – InteriorCrew</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Poppins', sans-serif;
+    background: #0d0d0d;
+    color: #e0e0e0;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  .dir-header {
+    background: linear-gradient(135deg, #1a1a1a 0%, #111 100%);
+    border-bottom: 2px solid #c19a6b;
+    padding: 20px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .dir-header .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .dir-header .brand i {
+    font-size: 28px;
+    color: #c19a6b;
+  }
+  .dir-header .brand-text h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px;
+    color: #c19a6b;
+    line-height: 1.1;
+  }
+  .dir-header .brand-text p {
+    font-size: 12px;
+    color: #888;
+  }
+  .dir-header .header-badge {
+    background: #c19a6b;
+    color: #000;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 14px;
+    border-radius: 20px;
+    letter-spacing: 0.5px;
+  }
+
+  /* ── Controls Bar ── */
+  .controls-bar {
+    background: #161616;
+    padding: 16px 24px;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    border-bottom: 1px solid #222;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .controls-bar input, .controls-bar select {
+    background: #0a0a0a;
+    border: 1px solid #333;
+    color: #fff;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: 'Poppins', sans-serif;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .controls-bar input:focus, .controls-bar select:focus { border-color: #c19a6b; }
+  .controls-bar input { flex: 1; min-width: 200px; }
+  .controls-bar select { min-width: 160px; }
+  #artisanCount { color: #888; font-size: 13px; margin-left: auto; white-space: nowrap; }
+
+  /* ── Grid ── */
+  .artisan-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 24px;
+    padding: 28px 24px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  /* ── Card ── */
+  .artisan-card {
+    background: #161616;
+    border: 1px solid #222;
+    border-radius: 16px;
+    overflow: hidden;
+    transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+    display: flex;
+    flex-direction: column;
+  }
+  .artisan-card:hover {
+    transform: translateY(-4px);
+    border-color: #c19a6b;
+    box-shadow: 0 12px 40px rgba(193, 154, 107, 0.15);
+  }
+  .artisan-card.featured {
+    border-color: #c19a6b;
+    background: linear-gradient(135deg, #161616 0%, #1c1610 100%);
+  }
+
+  .card-photo {
+    width: 100%;
+    height: 180px;
+    object-fit: cover;
+    display: block;
+    background: #0a0a0a;
+  }
+  .card-photo-placeholder {
+    width: 100%;
+    height: 180px;
+    background: linear-gradient(135deg, #1a1a1a, #0a0a0a);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 60px;
+    color: #333;
+  }
+
+  .card-body {
+    padding: 18px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .card-header-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    gap: 8px;
+  }
+  .card-name {
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+    font-family: 'Playfair Display', serif;
+    line-height: 1.2;
+  }
+  .badge-featured {
+    background: #c19a6b;
+    color: #000;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 10px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .card-location {
+    color: #888;
+    font-size: 12px;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .card-spec {
+    display: inline-block;
+    background: rgba(193,154,107,0.12);
+    color: #c19a6b;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(193,154,107,0.25);
+    margin-bottom: 12px;
+  }
+
+  .card-sells-label {
+    font-size: 11px;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    font-weight: 600;
+    margin-bottom: 5px;
+  }
+  .card-sells {
+    color: #ccc;
+    font-size: 13px;
+    line-height: 1.6;
+    flex: 1;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+
+  .card-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: auto;
+  }
+  .btn-ig, .btn-wa {
+    flex: 1;
+    padding: 11px 8px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+    font-family: 'Poppins', sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: opacity 0.2s, transform 0.1s;
+    text-decoration: none;
+  }
+  .btn-ig:hover, .btn-wa:hover { opacity: 0.88; transform: scale(0.98); }
+  .btn-ig { background: linear-gradient(135deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888); color: #fff; }
+  .btn-wa { background: #25d366; color: #fff; }
+  .btn-ig:disabled, .btn-wa:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
+
+  /* ── Empty State ── */
+  .empty-state {
+    text-align: center;
+    padding: 80px 24px;
+    color: #444;
+    grid-column: 1 / -1;
+  }
+  .empty-state i { font-size: 60px; margin-bottom: 16px; display: block; color: #333; }
+  .empty-state p { font-size: 16px; }
+
+  /* ── Footer ── */
+  .dir-footer {
+    text-align: center;
+    padding: 24px;
+    color: #444;
+    font-size: 12px;
+    border-top: 1px solid #1a1a1a;
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .artisan-grid { grid-template-columns: 1fr; padding: 16px; gap: 16px; }
+    .controls-bar { padding: 12px 16px; }
+    .controls-bar input { min-width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header class="dir-header">
+  <div class="brand">
+    <i class="fas fa-hands"></i>
+    <div class="brand-text">
+      <h1>Handcrafted Artisan Directory</h1>
+      <p>By InteriorCrew</p>
+    </div>
+  </div>
+  <span class="header-badge"><i class="fas fa-star"></i> Curated Artisans</span>
+</header>
+
+<!-- Controls -->
+<div class="controls-bar">
+  <input type="text" id="dirSearch" placeholder="🔍  Search artisans, specializations..." oninput="renderDirectory()">
+  <select id="dirSpecFilter" onchange="renderDirectory()">
+    <option value="">All Specializations</option>
+  </select>
+  <select id="dirCityFilter" onchange="renderDirectory()">
+    <option value="">All Locations</option>
+  </select>
+  <span id="artisanCount"></span>
+</div>
+
+<!-- Grid -->
+<div class="artisan-grid" id="artisanGrid"></div>
+
+<!-- Footer -->
+<footer class="dir-footer">
+  <p>© 2025 InteriorCrew &nbsp;|&nbsp; Connect directly with artisans via Instagram or WhatsApp</p>
+</footer>
+
+<!-- Storage constants (inline, self-contained) -->
+<script>
+  const DIR_ARTISANS_KEY = 'interiorcrew_artisans';
+  const DIR_CLICKS_KEY   = 'interiorcrew_artisan_clicks';
+
+  function dirGetArtisans() {
+    try { return JSON.parse(localStorage.getItem(DIR_ARTISANS_KEY)) || []; } catch { return []; }
+  }
+  function dirRecordClick(artisanId, clickType, redirectUrl) {
+    try {
+      const clicks = JSON.parse(localStorage.getItem(DIR_CLICKS_KEY)) || [];
+      clicks.push({
+        id: 'CLK-' + Date.now(),
+        artisan_id: artisanId,
+        click_type: clickType,
+        timestamp: new Date().toISOString(),
+        user_agent: navigator.userAgent.slice(0, 100)
+      });
+      localStorage.setItem(DIR_CLICKS_KEY, JSON.stringify(clicks));
+    } catch(e) {}
+    if (redirectUrl) window.open(redirectUrl, '_blank', 'noopener,noreferrer');
+  }
+
+  function buildWhatsAppUrl(number, artisanName) {
+    const msg = encodeURIComponent(
+      'Hi! I found your profile on InteriorCrew\'s Artisan Directory and I\'m interested in your work. Could you please share more details?'
+    );
+    return `https://wa.me/${number}?text=${msg}`;
+  }
+
+  function buildInstagramUrl(url) { return url; }
+
+  function renderDirectory() {
+    const artisans = dirGetArtisans().filter(a => a.status === 'active');
+    const search = document.getElementById('dirSearch').value.toLowerCase();
+    const spec   = document.getElementById('dirSpecFilter').value;
+    const city   = document.getElementById('dirCityFilter').value;
+
+    // Populate filters
+    const specs = [...new Set(artisans.map(a => a.specialization).filter(Boolean))].sort();
+    const cities = [...new Set(artisans.map(a => a.city).filter(Boolean))].sort();
+    const specSel = document.getElementById('dirSpecFilter');
+    const citySel = document.getElementById('dirCityFilter');
+    const curSpec = spec || specSel.value;
+    const curCity = city || citySel.value;
+    specSel.innerHTML = '<option value="">All Specializations</option>' + specs.map(s => `<option value="${s}" ${s===curSpec?'selected':''}>${s}</option>`).join('');
+    citySel.innerHTML = '<option value="">All Locations</option>' + cities.map(c => `<option value="${c}" ${c===curCity?'selected':''}>${c}</option>`).join('');
+
+    let filtered = artisans.filter(a => {
+      const matchSearch = !search ||
+        a.name.toLowerCase().includes(search) ||
+        a.specialization.toLowerCase().includes(search) ||
+        (a.whatTheySell || '').toLowerCase().includes(search) ||
+        a.city.toLowerCase().includes(search);
+      const matchSpec = !specSel.value || a.specialization === specSel.value;
+      const matchCity = !citySel.value || a.city === citySel.value;
+      return matchSearch && matchSpec && matchCity;
+    });
+
+    // Featured first
+    filtered.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+
+    document.getElementById('artisanCount').textContent =
+      `${filtered.length} artisan${filtered.length !== 1 ? 's' : ''} found`;
+
+    const grid = document.getElementById('artisanGrid');
+
+    if (filtered.length === 0) {
+      grid.innerHTML = `<div class="empty-state"><i class="fas fa-search"></i><p>No artisans found matching your search.</p></div>`;
+      return;
+    }
+
+    grid.innerHTML = filtered.map(a => {
+      const hasIg = !!(a.instagram && a.instagram.trim());
+      const hasWa = !!(a.whatsapp && a.whatsapp.trim());
+      const waUrl = hasWa ? buildWhatsAppUrl(a.whatsapp.trim(), a.name) : '#';
+      const igUrl = hasIg ? a.instagram.trim() : '#';
+
+      const photoHtml = a.photo
+        ? `<img class="card-photo" src="${a.photo}" alt="${a.name}" loading="lazy">`
+        : `<div class="card-photo-placeholder"><i class="fas fa-user-circle"></i></div>`;
+
+      return `<div class="artisan-card ${a.featured ? 'featured' : ''}">
+        ${photoHtml}
+        <div class="card-body">
+          <div class="card-header-row">
+            <span class="card-name">${a.name}</span>
+            ${a.featured ? '<span class="badge-featured">★ Featured</span>' : ''}
+          </div>
+          <div class="card-location"><i class="fas fa-map-marker-alt"></i> ${a.city}${a.state ? ', ' + a.state : ''}</div>
+          <span class="card-spec">${a.specialization}</span>
+          <div class="card-sells-label"><i class="fas fa-store"></i> What They Offer</div>
+          <div class="card-sells">${a.whatTheySell || a.bio || '—'}</div>
+          <div class="card-actions">
+            <button class="btn-ig" onclick="dirRecordClick('${a.id}', 'instagram', '${igUrl}')" ${!hasIg ? 'disabled' : ''}>
+              <i class="fab fa-instagram"></i> Instagram
+            </button>
+            <button class="btn-wa" onclick="dirRecordClick('${a.id}', 'whatsapp', '${waUrl}')" ${!hasWa ? 'disabled' : ''}>
+              <i class="fab fa-whatsapp"></i> WhatsApp
+            </button>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // Initial render
+  window.addEventListener('DOMContentLoaded', renderDirectory);
+</script>
+</body>
+</html>
+

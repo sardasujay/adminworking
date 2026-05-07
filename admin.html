@@ -1,0 +1,1280 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Portal - InteriorCrew</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+<link rel="stylesheet" href="admin.css">
+</head>
+
+<body>
+
+<!-- LOGIN SCREEN -->
+<div id="loginScreen" class="login-container">
+  <div class="login-box">
+    <div class="logo-admin" id="adminLogoTrigger" style="cursor:default; user-select:none;">
+      <i class="fas fa-shield-alt"></i>
+      <h1>InteriorCrew</h1>
+      <p id="loginHeaderTitle">Welcome</p>
+    </div>
+    <!-- Role Selection Screen -->
+    <div id="roleSelection" style="display:block;">
+      <p style="color:#c19a6b; font-size:14px; margin-bottom:15px; text-align:center; font-weight:600;">
+        <i class="fas fa-users"></i> Select Your Role
+      </p>
+      
+      <button type="button" onclick="showLoginForm('manager')" style="width:100%; padding:14px; background:#FF9800; color:#fff; border:none; border-radius:6px; font-size:15px; font-weight:600; cursor:pointer; margin-bottom:10px; transition:0.3s;">
+        <i class="fas fa-user-tie"></i> Manager Login
+      </button>
+      
+      <button type="button" onclick="showLoginForm('customer')" style="width:100%; padding:14px; background:#2196F3; color:#fff; border:none; border-radius:6px; font-size:15px; font-weight:600; cursor:pointer; transition:0.3s;">
+        <i class="fas fa-user"></i> Customer Login
+      </button>
+    </div>
+    
+    <!-- Login Form (Hidden Initially) -->
+    <div id="loginFormContainer" style="display:none;">
+      <div style="text-align:center; margin-bottom:20px;">
+        <h3 id="portalTitle" style="color:#c19a6b; font-size:18px; margin:0;"></h3>
+      </div>
+      
+      <!-- Login Input Form -->
+      <form id="credentialForm" onsubmit="handleCredentialSubmit(event)">
+        <div style="margin-bottom:15px;">
+          <label id="usernameLabel" style="display:block; color:#c19a6b; margin-bottom:6px; font-size:13px; font-weight:600;">
+            <i class="fas fa-user"></i> Username
+          </label>
+          <input type="text" id="inputUsername" placeholder="Enter username" 
+            style="width:100%; padding:12px; background:#0a0a0a; border:1px solid #333; color:#fff; border-radius:6px; font-size:14px;" required>
+        </div>
+        
+        <div style="margin-bottom:15px;">
+          <label style="display:block; color:#c19a6b; margin-bottom:6px; font-size:13px; font-weight:600;">
+            <i class="fas fa-lock"></i> Password
+          </label>
+          <input type="password" id="inputPassword" placeholder="Enter password" 
+            style="width:100%; padding:12px; background:#0a0a0a; border:1px solid #333; color:#fff; border-radius:6px; font-size:14px;" required>
+        </div>
+        
+        <div id="totpGroup" style="margin-bottom:15px; display:none;">
+          <label style="display:block; color:#c19a6b; margin-bottom:6px; font-size:13px; font-weight:600;">
+            <i class="fas fa-shield-alt"></i> Security Code
+          </label>
+          <input type="password" id="inputTotp" placeholder="Enter security code" autocomplete="off"
+            style="width:100%; padding:12px; background:#0a0a0a; border:1px solid #333; color:#fff; border-radius:6px; font-size:14px;">
+        </div>
+        
+        <div id="loginError" style="color:#ff4444; text-align:center; margin-bottom:10px; font-size:13px; display:none;"></div>
+        
+        <button type="submit" style="width:100%; padding:14px; background:#c19a6b; color:#000; border:none; border-radius:6px; font-size:15px; font-weight:700; cursor:pointer; transition:0.3s; margin-bottom:10px;">
+          <i class="fas fa-sign-in-alt"></i> LOGIN
+        </button>
+        
+        <button type="button" onclick="backToRoleSelection()" style="width:100%; padding:12px; background:#333; color:#fff; border:none; border-radius:6px; font-size:14px; font-weight:600; cursor:pointer; transition:0.3s;">
+          <i class="fas fa-arrow-left"></i> Back
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ADMIN DASHBOARD -->
+<div id="adminDashboard" class="dashboard-container" style="display:none;">
+  
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <i class="fas fa-home"></i>
+      <h2>InteriorCrew Admin</h2>
+    </div>
+    
+    <nav class="sidebar-nav">
+      <a href="#" class="nav-item active" data-page="dashboard">
+        <i class="fas fa-chart-line"></i> Dashboard
+      </a>
+      <a href="#" class="nav-item" data-page="estimates">
+        <i class="fas fa-file-invoice"></i> Estimates
+      </a>
+      <a href="#" class="nav-item" data-page="customers">
+        <i class="fas fa-users"></i> Customers
+      </a>
+      <a href="#" class="nav-item" data-page="managers">
+        <i class="fas fa-user-tie"></i> Managers
+      </a>
+      <a href="#" class="nav-item" data-page="projects">
+        <i class="fas fa-briefcase"></i> Projects
+      </a>
+      <a href="#" class="nav-item" data-page="settings">
+        <i class="fas fa-cog"></i> Settings
+      </a>
+
+      <!-- Handcrafted Directory Section -->
+      <div style="margin-top:12px;margin-bottom:4px;padding:10px 20px 6px;border-top:1px solid #2a2a2a;">
+        <span style="font-size:10px;font-weight:700;color:#c19a6b;text-transform:uppercase;letter-spacing:1.5px;">
+          <i class="fas fa-hands" style="margin-right:5px;"></i>Handcrafted Directory
+        </span>
+      </div>
+      <a href="#" class="nav-item" data-page="artisans">
+        <i class="fas fa-user-circle"></i> Artisans
+      </a>
+      <a href="#" class="nav-item" data-page="artisanAnalytics">
+        <i class="fas fa-chart-bar"></i> Analytics
+      </a>
+
+      <!-- Blogs Section -->
+      <div style="margin-top:12px;margin-bottom:4px;padding:10px 20px 6px;border-top:1px solid #2a2a2a;">
+        <span style="font-size:10px;font-weight:700;color:#c19a6b;text-transform:uppercase;letter-spacing:1.5px;">
+          <i class="fas fa-pen-nib" style="margin-right:5px;"></i>Blog
+        </span>
+      </div>
+      <a href="#" class="nav-item" data-page="blogs">
+        <i class="fas fa-blog"></i> Blog Posts
+      </a>
+
+      <!-- Services Section -->
+      <div style="margin-top:12px;margin-bottom:4px;padding:10px 20px 6px;border-top:1px solid #2a2a2a;">
+        <span style="font-size:10px;font-weight:700;color:#c19a6b;text-transform:uppercase;letter-spacing:1.5px;">
+          <i class="fas fa-concierge-bell" style="margin-right:5px;"></i>Services
+        </span>
+      </div>
+      <a href="#" class="nav-item" data-page="services">
+        <i class="fas fa-th-list"></i> Services
+      </a>
+
+      <!-- Requirements Section -->
+      <div style="margin-top:12px;margin-bottom:4px;padding:10px 20px 6px;border-top:1px solid #2a2a2a;">
+        <span style="font-size:10px;font-weight:700;color:#c19a6b;text-transform:uppercase;letter-spacing:1.5px;">
+          <i class="fas fa-clipboard-list" style="margin-right:5px;"></i>Requirements
+        </span>
+      </div>
+      <a href="#" class="nav-item" data-page="requirements">
+        <i class="fas fa-home"></i> Collect Requirements
+      </a>
+
+      <!-- Gallery Section -->
+      <div style="margin-top:12px;margin-bottom:4px;padding:10px 20px 6px;border-top:1px solid #2a2a2a;">
+        <span style="font-size:10px;font-weight:700;color:#c19a6b;text-transform:uppercase;letter-spacing:1.5px;">
+          <i class="fas fa-images" style="margin-right:5px;"></i>Gallery
+        </span>
+      </div>
+      <a href="#" class="nav-item" data-page="gallery">
+        <i class="fas fa-photo-video"></i> Project Photos
+      </a>
+    </nav>
+    
+    <div class="sidebar-footer">
+      <button onclick="handleLogout()" class="btn-logout">
+        <i class="fas fa-sign-out-alt"></i> Logout
+      </button>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content">
+    
+    <!-- HEADER -->
+    <header class="top-header">
+      <div class="header-left">
+        <h2 id="pageTitle">Dashboard</h2>
+      </div>
+      <div class="header-right">
+        <span class="admin-name"><i class="fas fa-user-circle"></i> Admin</span>
+        <span class="current-date" id="currentDate"></span>
+      </div>
+    </header>
+
+    <!-- DASHBOARD PAGE -->
+    <div id="dashboardPage" class="page active">
+      
+      <!-- STATS CARDS -->
+      <div class="stats-grid" id="statsGrid">
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#4CAF50;">
+            <i class="fas fa-file-invoice-dollar"></i>
+          </div>
+          <div class="stat-info">
+            <h3 id="totalEstimates">0</h3>
+            <p>Total Estimates</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#2196F3;">
+            <i class="fas fa-users"></i>
+          </div>
+          <div class="stat-info">
+            <h3 id="totalCustomers">0</h3>
+            <p>Total Customers</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#FF9800;">
+            <i class="fas fa-clock"></i>
+          </div>
+          <div class="stat-info">
+            <h3 id="activeProjects">0</h3>
+            <p>Active Estimates</p>
+          </div>
+        </div>
+        
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#c19a6b;">
+            <i class="fas fa-check-circle"></i>
+          </div>
+          <div class="stat-info">
+            <h3 id="totalRevenue">₹0</h3>
+            <p>Approved Revenue</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- RECENT ACTIVITY -->
+      <div class="content-section">
+        <h3>Recent Activity</h3>
+        <div class="activity-list" id="activityList">
+          <div class="activity-item">
+            <i class="fas fa-info-circle"></i>
+            <p>No recent activity</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ESTIMATES PAGE -->
+    <div id="estimatesPage" class="page">
+      <h3 style="color:#c19a6b; margin-bottom:20px; display:none;" id="estimatesPageTitle">Estimates Provided by Admin/Manager</h3>
+      <div class="page-actions">
+        <button class="btn-primary" id="btnNewEstimate" onclick="showAddEstimate()">
+          <i class="fas fa-plus"></i> New Estimate
+        </button>
+        <input type="text" id="searchEstimates" placeholder="Search estimates..." class="search-input">
+      </div>
+
+      <div class="table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th onclick="sortTable('estimates', 0)" style="cursor:pointer;">ID <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('estimates', 1)" style="cursor:pointer;">Customer Name <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('estimates', 2)" style="cursor:pointer;">Date <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('estimates', 3)" style="cursor:pointer;">Amount <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('estimates', 4)" style="cursor:pointer;">Status <i class="fas fa-sort"></i></th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="estimatesTableBody">
+            <tr>
+              <td colspan="6" class="no-data">No estimates found</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- CLOSED ESTIMATES SECTION (Approved / NA / Rejected) -->
+      <div id="closedEstimatesSection" style="display:none; margin-top:35px;">
+        <h4 style="color:#c19a6b; margin-bottom:12px;"><i class="fas fa-archive"></i> Closed Estimates (Approved / NA / Rejected)</h4>
+        <div class="table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Customer Name</th>
+                <th>Date</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="closedEstimatesTableBody">
+              <tr><td colspan="6" class="no-data">No closed estimates</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- CUSTOMERS PAGE -->
+    <div id="customersPage" class="page">
+      <div class="page-actions">
+        <button id="btnAddCustomer" class="btn-primary" onclick="showAddCustomer()">
+          <i class="fas fa-plus"></i> Add Customer
+        </button>
+        <input type="text" id="searchCustomers" placeholder="Search customers..." class="search-input">
+      </div>
+
+      <div class="table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th onclick="sortTable('customers', 0)" style="cursor:pointer;">ID <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('customers', 1)" style="cursor:pointer;">Name <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('customers', 2)" style="cursor:pointer;">Phone <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('customers', 3)" style="cursor:pointer;">Project Name <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('customers', 4)" style="cursor:pointer;">Manager <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('customers', 5)" style="cursor:pointer;">Status <i class="fas fa-sort"></i></th>
+              <th>Days</th>
+              <th onclick="sortTable('customers', 6)" style="cursor:pointer;">Estimates <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('customers', 7)" style="cursor:pointer;">Approved Value <i class="fas fa-sort"></i></th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="customersTableBody">
+            <tr>
+              <td colspan="10" class="no-data">No customers found</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- COMPLETED CUSTOMERS SECTION -->
+      <div id="completedCustomersSection" style="display:none; margin-top:35px;">
+        <h4 style="color:#4CAF50; margin-bottom:12px;"><i class="fas fa-check-circle"></i> Completed Projects</h4>
+        <div class="table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Phone</th>
+                <th>Project Name</th>
+                <th>End Date</th>
+                <th>Approved Value</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="completedCustomersTableBody">
+              <tr><td colspan="7" class="no-data">No completed projects</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- REJECTED CUSTOMERS SECTION -->
+      <div id="rejectedCustomersSection" style="display:none; margin-top:35px;">
+        <h4 style="color:#f44336; margin-bottom:12px;"><i class="fas fa-times-circle"></i> Rejected Customers</h4>
+        <div class="table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Phone</th>
+                <th>Project Name</th>
+                <th>Manager</th>
+                <th>Estimates</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="rejectedCustomersTableBody">
+              <tr><td colspan="7" class="no-data">No rejected customers</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+    <div id="managersPage" class="page">
+      <div class="page-actions">
+        <button class="btn-primary" onclick="showAddManager()">
+          <i class="fas fa-plus"></i> Add Manager
+        </button>
+        <input type="text" id="searchManagers" placeholder="Search managers..." class="search-input">
+      </div>
+
+      <div class="table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th onclick="sortTable('managers', 0)" style="cursor:pointer;">ID <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('managers', 1)" style="cursor:pointer;">Name <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('managers', 2)" style="cursor:pointer;">Username <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('managers', 3)" style="cursor:pointer;">Email <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('managers', 4)" style="cursor:pointer;">Phone <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('managers', 5)" style="cursor:pointer;">Customers <i class="fas fa-sort"></i></th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="managersTableBody">
+            <tr>
+              <td colspan="7" class="no-data">No managers found</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- PROJECTS PAGE -->
+    <div id="projectsPage" class="page">
+      <div class="page-actions">
+        <button class="btn-primary" onclick="showAddProject()">
+          <i class="fas fa-plus"></i> New Project
+        </button>
+        <input type="text" id="searchProjects" placeholder="Search projects..." class="search-input">
+      </div>
+
+      <div class="projects-grid" id="projectsGrid">
+        <div class="project-card">
+          <div class="project-header">
+            <h4>No Projects</h4>
+          </div>
+          <p>Add your first project to get started</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS PAGE -->
+    <div id="settingsPage" class="page">
+
+      <!-- Manager Export Banner (hidden for admin via configureSidebarForRole) -->
+      <div id="managerExportBanner" class="content-section" style="display:none;border:1px solid #c19a6b44;background:#0d0d0d;">
+        <h3 style="color:#c19a6b;"><i class="fas fa-file-export"></i> Export My Data</h3>
+        <p style="color:#888;font-size:13px;margin-bottom:16px;line-height:1.7;">
+          Export all estimates, customers, and payments you manage to a JSON file.
+          Share this file with the <strong style="color:#fff;">admin</strong> via WhatsApp / Email / Drive.
+          Admin will import it to sync your changes into the main system.
+        </p>
+        <button class="btn-primary" onclick="exportDataJSON()"
+          style="background:#c19a6b;color:#000;font-weight:700;padding:14px 28px;font-size:15px;">
+          <i class="fas fa-file-export"></i> Export My Data (JSON)
+        </button>
+        <p style="color:#555;font-size:12px;margin-top:12px;">
+          <i class="fas fa-info-circle" style="color:#666;"></i>&nbsp;
+          Only your assigned customers&#39; data is included. Admin credentials and other managers&#39; data are never exported.
+        </p>
+      </div>
+
+      <div class="content-section settings-admin-only">
+        <h3>Account Settings</h3>
+        <form class="settings-form">
+          <div class="form-group">
+            <label>Company Name</label>
+            <input type="text" value="InteriorCrew">
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input type="email" value="interiorcrewco@gmail.com">
+          </div>
+          <div class="form-group">
+            <label>Phone</label>
+            <input type="tel" value="8792926571">
+          </div>
+          <div class="form-group">
+            <label>GST Number</label>
+            <input type="text" placeholder="Enter GST number">
+          </div>
+          <button type="button" class="btn-primary" onclick="saveSettings()">
+            <i class="fas fa-save"></i> Save Settings
+          </button>
+        </form>
+      </div>
+
+      <!-- POPUP OFFER BANNER SETTINGS (admin only) -->
+      <div class="content-section settings-admin-only">
+        <h3><i class="fas fa-tags" style="margin-right:8px;color:#c19a6b;"></i>Popup Offer Banner</h3>
+        <p style="color:#888;font-size:13px;margin-bottom:16px;">Visitors see this popup after 25 seconds on the site (once per session). Upload your coupon/offer image to any host (Google Drive, Imgur, etc.) and paste its public URL below.</p>
+        <form class="settings-form" onsubmit="savePopupImage(event)">
+          <div class="form-group">
+            <label>Coupon / Offer Image URL</label>
+            <input type="url" id="popupImageUrl" placeholder="https://example.com/offer-banner.jpg">
+          </div>
+          <div id="popupImgPreview" style="margin-bottom:16px;display:none;">
+            <p style="color:#888;font-size:12px;margin:0 0 6px;">Preview:</p>
+            <img id="popupImgPreviewEl" src="" alt="Coupon preview" style="max-width:280px;border-radius:8px;border:1px solid #333;display:block;">
+          </div>
+          <button type="submit" class="btn-primary">
+            <i class="fas fa-save"></i> Save Popup Image
+          </button>
+          <button type="button" class="btn-secondary" style="margin-left:10px;" onclick="clearPopupImage()">
+            <i class="fas fa-times"></i> Remove Image
+          </button>
+          <div id="popupImgMsg" style="display:none;margin-top:12px;padding:10px;border-radius:6px;font-size:13px;"></div>
+        </form>
+      </div>
+
+      <div class="content-section settings-admin-only" id="adminCredsSection" style="display:none;">
+        <h3><i class="fas fa-user-shield" style="margin-right:8px;color:#c19a6b;"></i>Admin Security Credentials</h3>
+        <p style="color:#888;font-size:13px;margin-bottom:20px;">Current password is required. Leave any new field blank to keep the current value.</p>
+        <form class="settings-form" onsubmit="saveAdminCredentials(event)">
+          <div class="form-group">
+            <label>Current Password <span style="color:#ff4444;">*</span></label>
+            <input type="password" id="acCurrentPwd" placeholder="Required to save changes" required>
+          </div>
+          <div class="form-group">
+            <label>New Username</label>
+            <input type="text" id="acNewUser" placeholder="Leave blank to keep current" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label>New Password</label>
+            <input type="password" id="acNewPwd" placeholder="Leave blank to keep current">
+          </div>
+          <div class="form-group">
+            <label>Confirm New Password</label>
+            <input type="password" id="acConfirmPwd" placeholder="Repeat new password">
+          </div>
+          <div class="form-group">
+            <label>New Security Code (TOTP)</label>
+            <input type="text" id="acNewTotp" placeholder="Leave blank to keep current" maxlength="20" autocomplete="off">
+          </div>
+          <div id="acMsg" style="display:none;margin-bottom:10px;padding:10px;border-radius:6px;font-size:13px;text-align:center;"></div>
+          <button type="submit" class="btn-primary">
+            <i class="fas fa-shield-alt"></i> Update Credentials
+          </button>
+        </form>
+      </div>
+
+      <div class="content-section settings-admin-only">
+        <h3>Data Management</h3>
+        <div class="data-actions">
+          <button class="btn-secondary" onclick="exportFullBackup()"
+            style="background:rgba(76,175,80,0.1);border:1px solid #2d6a2d;color:#4CAF50;" title="Export ALL data to JSON — can be fully restored on any device">
+            <i class="fas fa-database"></i> Full Backup (JSON)
+          </button>
+          <label class="btn-secondary"
+            style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;background:rgba(33,150,243,0.1);border:1px solid #1e4a6a;color:#2196F3;margin:0;"
+            title="Restore a full backup JSON file — replaces all current data">
+            <i class="fas fa-upload"></i> Restore Backup
+            <input id="restoreBackupInput" type="file" accept=".json" onchange="restoreFullBackup(event)" style="display:none;">
+          </label>
+          <button class="btn-secondary" onclick="exportData()" title="Export visible data as Excel spreadsheet (report only)">
+            <i class="fas fa-file-excel"></i> Export Excel Report
+          </button>
+          <button class="btn-danger" onclick="clearAllData()">
+            <i class="fas fa-trash"></i> Clear All Data
+          </button>
+        </div>
+        <p style="color:#555;font-size:11px;margin:8px 0 0;"><i class="fas fa-info-circle" style="color:#666;"></i>&nbsp;<strong style="color:#888;">Full Backup</strong> exports everything (estimates, customers, managers, pricing config, artisans, blogs, gallery, etc.) and can be <strong style="color:#888;">fully restored</strong> on any device. Use <em>Merge Import</em> below to absorb changes from manager devices without overwriting admin data.</p>
+
+        <!-- MERGE IMPORT SECTION -->
+        <div style="margin-top:24px;padding-top:20px;border-top:1px solid #1e1e1e;">
+          <h4 style="color:#c19a6b;margin:0 0 6px;font-size:14px;font-weight:600;">
+            <i class="fas fa-code-merge"></i> Multi-Device Merge Import
+            <span style="font-size:11px;color:#555;font-weight:400;margin-left:8px;">Combine data from multiple devices without overwriting</span>
+          </h4>
+          <p style="color:#666;font-size:12px;margin:0 0 14px;line-height:1.7;">
+            <strong style="color:#888;">How it works:</strong>
+            Each manager/device clicks <em>Export JSON</em> and shares the file (WhatsApp / Email / Drive).
+            Admin imports all received files here — records are merged by ID, duplicates are safely skipped.
+          </p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+            <button class="btn-secondary" onclick="exportDataJSON()"
+              style="background:rgba(76,175,80,0.08);border:1px solid #2d6a2d;color:#4CAF50;">
+              <i class="fas fa-file-export"></i> Export JSON
+            </button>
+            <label class="btn-secondary"
+              style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;
+                     background:rgba(33,150,243,0.08);border:1px solid #1e4a6a;color:#2196F3;margin:0;">
+              <i class="fas fa-code-merge"></i> Merge Import (select files)
+              <input type="file" accept=".json" multiple onchange="mergeImportData(event)" style="display:none;">
+            </label>
+          </div>
+          <p style="color:#555;font-size:11px;margin:10px 0 0;">
+            <i class="fas fa-shield-alt" style="color:#666;"></i>&nbsp;
+            Existing records are <strong style="color:#888;">never overwritten</strong>.
+            You can safely import the same file multiple times — duplicates are always skipped.
+          </p>
+        </div>
+      </div>
+
+      <div class="content-section settings-admin-only">
+        <h3><i class="fas fa-tags"></i> Pricing Configuration <span style="font-size:12px;color:#888;font-weight:400;margin-left:8px;">(Admin only)</span></h3>
+        <p style="color:#888; font-size:13px; margin-bottom:20px;">
+          <i class="fas fa-info-circle"></i> Configure rates for estimate calculations. Changes apply to all new estimates.
+          Use <strong>Export</strong> to download the template, fill in rates in Excel, then <strong>Import</strong> to load them back.
+        </p>
+
+        <!-- Action buttons row -->
+        <div class="data-actions" style="margin-bottom:24px;flex-wrap:wrap;gap:10px;">
+          <button class="btn-primary" onclick="savePricingConfiguration()" style="background:#4CAF50;">
+            <i class="fas fa-save"></i> Save Pricing
+          </button>
+          <button class="btn-secondary" onclick="exportPricingExcel()">
+            <i class="fas fa-file-excel"></i> Export to Excel
+          </button>
+          <label class="btn-secondary" style="cursor:pointer;margin:0;display:inline-flex;align-items:center;gap:6px;">
+            <i class="fas fa-file-upload"></i> Import from Excel
+            <input type="file" accept=".xlsx,.xls" onchange="importPricingExcel(event)" style="display:none;">
+          </label>
+          <button class="btn-secondary" onclick="resetPricingToDefaults()">
+            <i class="fas fa-undo"></i> Reset to Defaults
+          </button>
+        </div>
+
+        <!-- Hinge Grade Rates -->
+        <div style="margin-bottom:28px;">
+          <h4 style="color:#c19a6b; margin-bottom:12px; font-size:15px;">
+            <i class="fas fa-tools"></i> Hinge Grade Add-on Rates (₹ per sq.ft)
+            <span style="font-size:11px;color:#666;font-weight:400;margin-left:8px;">Added to combination rate per item</span>
+          </h4>
+          <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:14px;">
+            <div class="form-group" style="margin:0;">
+              <label>Basic</label>
+              <input type="number" id="priceHardware_Basic" min="0" step="1" class="pricing-input" placeholder="30">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label>Standard</label>
+              <input type="number" id="priceHardware_Standard" min="0" step="1" class="pricing-input" placeholder="70">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label>Premium</label>
+              <input type="number" id="priceHardware_Premium" min="0" step="1" class="pricing-input" placeholder="110">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label>Luxury</label>
+              <input type="number" id="priceHardware_Luxury" min="0" step="1" class="pricing-input" placeholder="150">
+            </div>
+          </div>
+        </div>
+
+        <!-- Channel Grade Rates -->
+        <div style="margin-bottom:28px;">
+          <h4 style="color:#c19a6b; margin-bottom:12px; font-size:15px;">
+            <i class="fas fa-grip-lines"></i> Channel Grade Add-on Rates (₹ per sq.ft)
+            <span style="font-size:11px;color:#666;font-weight:400;margin-left:8px;">Added to combination rate per item</span>
+          </h4>
+          <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:14px;">
+            <div class="form-group" style="margin:0;">
+              <label>Basic</label>
+              <input type="number" id="priceChannel_Basic" min="0" step="1" class="pricing-input" placeholder="20">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label>Standard</label>
+              <input type="number" id="priceChannel_Standard" min="0" step="1" class="pricing-input" placeholder="40">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label>Premium</label>
+              <input type="number" id="priceChannel_Premium" min="0" step="1" class="pricing-input" placeholder="70">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label>Luxury</label>
+              <input type="number" id="priceChannel_Luxury" min="0" step="1" class="pricing-input" placeholder="100">
+            </div>
+          </div>
+        </div>
+
+        <!-- Accessories Rates -->
+        <div style="margin-bottom:28px;">
+          <h4 style="color:#c19a6b; margin-bottom:12px; font-size:15px;">
+            <i class="fas fa-box"></i> Wardrobe Accessories Rates (₹ flat amount)
+          </h4>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+            <div class="form-group" style="margin:0;">
+              <label>Basic (Rod + Shelves)</label>
+              <input type="number" id="priceAccessoriesBasic" min="0" step="100" class="pricing-input" placeholder="3000">
+            </div>
+            <div class="form-group" style="margin:0;">
+              <label>Premium (Tandem + Organizer)</label>
+              <input type="number" id="priceAccessoriesPremium" min="0" step="100" class="pricing-input" placeholder="8000">
+            </div>
+          </div>
+        </div>
+
+        <!-- Kitchen Accessory Rates -->
+        <div style="margin-bottom:28px;">
+          <h4 style="color:#c19a6b; margin-bottom:12px; font-size:15px;">
+            <i class="fas fa-utensils"></i> Kitchen Accessory Default Rates (₹ per piece)
+            <span style="font-size:11px;color:#666;font-weight:400;margin-left:8px;">Auto-fills rate when accessory is added in estimation wizard</span>
+          </h4>
+          <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:14px;">
+            <div class="form-group" style="margin:0;"><label>Tandem Drawer</label><input type="number" id="priceAcc_Tandem_Drawer"     min="0" step="50" class="pricing-input" placeholder="4500"></div>
+            <div class="form-group" style="margin:0;"><label>Wicker Basket</label><input type="number" id="priceAcc_Wicker_Basket"     min="0" step="50" class="pricing-input" placeholder="2500"></div>
+            <div class="form-group" style="margin:0;"><label>Bottle Pullout</label><input type="number" id="priceAcc_Bottle_Pullout"   min="0" step="50" class="pricing-input" placeholder="2000"></div>
+            <div class="form-group" style="margin:0;"><label>Pantry Unit</label><input type="number" id="priceAcc_Pantry_Unit"         min="0" step="50" class="pricing-input" placeholder="8000"></div>
+            <div class="form-group" style="margin:0;"><label>Detergent Cargo</label><input type="number" id="priceAcc_Detergent_Cargo" min="0" step="50" class="pricing-input" placeholder="1800"></div>
+            <div class="form-group" style="margin:0;"><label>Cutlery Tray</label><input type="number" id="priceAcc_Cutlery_Tray"       min="0" step="50" class="pricing-input" placeholder="800"></div>
+            <div class="form-group" style="margin:0;"><label>Plate Tray</label><input type="number" id="priceAcc_Plate_Tray"           min="0" step="50" class="pricing-input" placeholder="900"></div>
+            <div class="form-group" style="margin:0;"><label>Glass Tray</label><input type="number" id="priceAcc_Glass_Tray"           min="0" step="50" class="pricing-input" placeholder="850"></div>
+            <div class="form-group" style="margin:0;"><label>D Tray</label><input type="number" id="priceAcc_D_Tray"                   min="0" step="50" class="pricing-input" placeholder="750"></div>
+            <div class="form-group" style="margin:0;"><label>Magic Corner</label><input type="number" id="priceAcc_Magic_Corner"       min="0" step="50" class="pricing-input" placeholder="6500"></div>
+          </div>
+        </div>
+
+        <!-- Combination Rates (Plywood + Laminate) -->
+        <div style="margin-bottom:28px;">
+          <h4 style="color:#c19a6b; margin-bottom:12px; font-size:15px;">
+            <i class="fas fa-layer-group"></i> Combination Rates — Plywood + Laminate (₹ per sq.ft)
+          </h4>
+          <div id="combinationRatesContainer" style="overflow-x:auto;">
+            <table class="pricing-table" style="width:100%; border-collapse:collapse; background:#0a0a0a; border-radius:8px; overflow:hidden;">
+              <thead>
+                <tr style="background:#1a1a1a; border-bottom:2px solid #c19a6b;">
+                  <th style="padding:12px; text-align:left; color:#c19a6b; font-weight:600; border-right:1px solid #333; white-space:nowrap;">Plywood Type</th>
+                  <th style="padding:12px; text-align:center; color:#c19a6b; font-weight:600; border-right:1px solid #222;">Matte Finish</th>
+                  <th style="padding:12px; text-align:center; color:#c19a6b; font-weight:600; border-right:1px solid #222;">Gloss Finish</th>
+                  <th style="padding:12px; text-align:center; color:#c19a6b; font-weight:600; border-right:1px solid #222;">Textured</th>
+                  <th style="padding:12px; text-align:center; color:#c19a6b; font-weight:600; border-right:1px solid #222;">High Gloss</th>
+                  <th style="padding:12px; text-align:center; color:#c19a6b; font-weight:600; border-right:1px solid #222;">Acrylic</th>
+                  <th style="padding:12px; text-align:center; color:#c19a6b; font-weight:600;">Veneer Finish</th>
+                </tr>
+              </thead>
+              <tbody id="combinationRatesBody">
+                <!-- Rows generated by initializePricingConfiguration() -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Item Override Rates -->
+        <div style="margin-bottom:10px;">
+          <h4 style="color:#c19a6b; margin-bottom:6px; font-size:15px;">
+            <i class="fas fa-tag"></i> Item Override Rates (₹/sqft)
+          </h4>
+          <p style="color:#666; font-size:12px; margin:0 0 14px 0;">
+            Set a custom flat rate for a specific product in a room — overrides the Plywood+Laminate combination.
+            Useful when a particular item is negotiated cheaper (e.g. Kitchen › Lower Cabinets at ₹950 instead of ₹1170).
+          </p>
+
+          <!-- Add new override form -->
+          <div style="background:#0a0a0a;border:1px solid #2a2a2a;border-radius:8px;padding:14px;margin-bottom:14px;">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:10px;align-items:flex-end;flex-wrap:wrap;">
+              <div>
+                <label style="font-size:12px;color:#888;display:block;margin-bottom:4px;">Room / Area</label>
+                <select id="overrideRoom" style="width:100%;padding:9px;background:#1a1a1a;border:1px solid #333;color:#fff;border-radius:5px;font-size:13px;" onchange="populateOverrideProducts()">
+                  <option value="">-- Select Room --</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;color:#888;display:block;margin-bottom:4px;">Product (select)</label>
+                <select id="overrideProduct" style="width:100%;padding:9px;background:#1a1a1a;border:1px solid #333;color:#fff;border-radius:5px;font-size:13px;">
+                  <option value="">-- Select Product --</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;color:#888;display:block;margin-bottom:4px;">Or type product name</label>
+                <input id="overrideProductCustom" type="text" placeholder="e.g. Wine Rack" style="width:100%;padding:9px;background:#1a1a1a;border:1px solid #333;color:#fff;border-radius:5px;font-size:13px;box-sizing:border-box;">
+              </div>
+              <div>
+                <label style="font-size:12px;color:#888;display:block;margin-bottom:4px;">Rate (₹/sqft)</label>
+                <input id="overrideRate" type="number" min="0" step="10" placeholder="e.g. 950" style="width:100%;padding:9px;background:#1a1a1a;border:1px solid #333;color:#fff;border-radius:5px;font-size:13px;box-sizing:border-box;">
+              </div>
+              <div>
+                <button type="button" onclick="addItemOverride()" style="padding:9px 20px;background:#c19a6b;color:#000;border:none;border-radius:5px;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap;">
+                  <i class="fas fa-plus"></i> Add
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="overridesTableContainer">
+            <p style="color:#555;font-size:13px;padding:8px 0;">No overrides set. Add one above.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ARTISANS PAGE -->
+    <div id="artisansPage" class="page">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+        <div>
+          <h3 style="color:#c19a6b;margin:0;font-size:20px;"><i class="fas fa-hands"></i> Artisan Directory</h3>
+          <p style="color:#666;font-size:13px;margin:4px 0 0;">Manage handcrafted artisan profiles — no products, no pricing, contact via Instagram/WhatsApp</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a href="artisan-directory.html" target="_blank" class="btn-secondary" style="padding:10px 16px;background:#333;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;text-decoration:none;">
+            <i class="fas fa-external-link-alt"></i> View Public Directory
+          </a>
+          <button class="btn-primary" onclick="showAddArtisan()">
+            <i class="fas fa-plus"></i> Add Artisan
+          </button>
+        </div>
+      </div>
+
+      <!-- Search & Filters -->
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+        <input type="text" id="searchArtisans" placeholder="Search artisans..." class="search-input" oninput="loadArtisans()" style="flex:1;min-width:180px;">
+        <select id="filterSpecialization" onchange="loadArtisans()" style="background:#0a0a0a;border:1px solid #333;color:#fff;padding:10px 12px;border-radius:6px;font-size:13px;min-width:160px;">
+          <option value="">All Specializations</option>
+        </select>
+        <input type="text" id="filterCity" placeholder="Filter by city..." oninput="loadArtisans()" style="background:#0a0a0a;border:1px solid #333;color:#fff;padding:10px 12px;border-radius:6px;font-size:13px;min-width:140px;">
+      </div>
+
+      <div class="table-container" style="overflow-x:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width:56px;">Photo</th>
+              <th>Name / Location</th>
+              <th>Specialization</th>
+              <th>What They Sell</th>
+              <th style="text-align:center;">Clicks</th>
+              <th style="text-align:center;">Status</th>
+              <th>Added</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="artisansTableBody">
+            <tr><td colspan="8" class="no-data">No artisans yet. Click "Add Artisan" to get started.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ARTISAN ANALYTICS PAGE -->
+    <div id="artisanAnalyticsPage" class="page">
+      <h3 style="color:#c19a6b;margin-bottom:8px;font-size:20px;"><i class="fas fa-chart-bar"></i> Artisan Click Analytics</h3>
+      <p style="color:#666;font-size:13px;margin-bottom:24px;">Track Instagram &amp; WhatsApp contact clicks from the public directory</p>
+
+      <!-- Summary Stats -->
+      <div class="stats-grid" id="analyticsStats" style="margin-bottom:28px;"></div>
+
+      <!-- Charts Row -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:28px;">
+        <div class="content-section" style="padding:20px;">
+          <div id="dailyTrendChart"><p style="color:#444;">Loading...</p></div>
+        </div>
+        <div class="content-section" style="padding:20px;">
+          <div id="monthlyTrendChart"><p style="color:#444;">Loading...</p></div>
+        </div>
+      </div>
+
+      <!-- Per-Artisan Table -->
+      <div class="content-section" style="padding:20px;">
+        <h4 style="color:#c19a6b;margin-bottom:16px;"><i class="fas fa-trophy"></i> Top Performing Artisans</h4>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width:44px;text-align:center;">Rank</th>
+                <th>Artisan</th>
+                <th>Specialization</th>
+                <th style="text-align:center;"><i class="fab fa-instagram" style="color:#e1306c;"></i> Instagram</th>
+                <th style="text-align:center;"><i class="fab fa-whatsapp" style="color:#25d366;"></i> WhatsApp</th>
+                <th style="text-align:center;">Total Clicks</th>
+                <th style="min-width:120px;">Relative Performance</th>
+              </tr>
+            </thead>
+            <tbody id="analyticsArtisansBody">
+              <tr><td colspan="7" class="no-data">No data yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- BLOGS PAGE -->
+    <div id="blogsPage" class="page">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+        <div>
+          <h3 style="color:#c19a6b;margin:0;font-size:20px;"><i class="fas fa-pen-nib"></i> Blog Posts</h3>
+          <p style="color:#666;font-size:13px;margin:4px 0 0;">Write &amp; manage interior design blog content for your website</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a href="blogs.html" target="_blank" style="padding:10px 16px;background:#333;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;text-decoration:none;">
+            <i class="fas fa-external-link-alt"></i> View Public Blog
+          </a>
+          <button class="btn-primary" onclick="showAddBlog()">
+            <i class="fas fa-plus"></i> New Post
+          </button>
+        </div>
+      </div>
+
+      <!-- Filters -->
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+        <input type="text" id="searchBlogs" placeholder="Search posts..." class="search-input" oninput="loadBlogs()" style="flex:1;min-width:180px;">
+        <select id="filterBlogStatus" onchange="loadBlogs()" style="background:#0a0a0a;border:1px solid #333;color:#fff;padding:10px 12px;border-radius:6px;font-size:13px;min-width:130px;">
+          <option value="">All Status</option>
+          <option value="published">Published</option>
+          <option value="draft">Draft</option>
+        </select>
+        <select id="filterBlogCategory" onchange="loadBlogs()" style="background:#0a0a0a;border:1px solid #333;color:#fff;padding:10px 12px;border-radius:6px;font-size:13px;min-width:160px;">
+          <option value="">All Categories</option>
+        </select>
+      </div>
+
+      <!-- Stats row -->
+      <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;" id="blogStatsRow"></div>
+
+      <div class="table-container" style="overflow-x:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width:60px;">Cover</th>
+              <th>Title / Slug</th>
+              <th>Category</th>
+              <th>Excerpt</th>
+              <th>Author</th>
+              <th style="text-align:center;">Status</th>
+              <th>Created</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="blogsTableBody">
+            <tr><td colspan="8" class="no-data">No blog posts yet. Click "New Post" to get started.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SERVICES PAGE -->
+    <div id="servicesPage" class="page">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+        <div>
+          <h3 style="color:#c19a6b;margin:0;font-size:20px;"><i class="fas fa-concierge-bell"></i> Services Management</h3>
+          <p style="color:#666;font-size:13px;margin:4px 0 0;">Rename services, reorder them, and manage categories — displayed as compact tiles on the public homepage</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a href="index.html" target="_blank" style="padding:10px 16px;background:#333;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;text-decoration:none;">
+            <i class="fas fa-external-link-alt"></i> View Public Page
+          </a>
+          <button class="btn-primary" onclick="showAddCustomService()">
+            <i class="fas fa-plus"></i> Add Custom Service
+          </button>
+        </div>
+      </div>
+
+      <div class="table-container" style="overflow-x:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width:60px;text-align:center;">Order</th>
+              <th>Service Name</th>
+              <th style="text-align:center;">Position</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="servicesTableBody">
+            <tr><td colspan="4" class="no-data">Loading services...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- REQUIREMENTS PAGE -->
+    <div id="requirementsPage" class="page" style="padding:0;overflow:hidden;">
+      <iframe
+        src="requirement-tool.html"
+        id="requirementsIframe"
+        title="Interior Design Requirement Collection Tool"
+        style="width:100%; height:calc(100vh - 70px); border:none; display:block;"
+        loading="lazy"
+      ></iframe>
+    </div>
+
+    <!-- GALLERY PAGE -->
+    <div id="galleryPage" class="page">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+        <div>
+          <h3 style="color:#c19a6b;margin:0;font-size:20px;"><i class="fas fa-images"></i> Project Photo Gallery</h3>
+          <p style="color:#666;font-size:13px;margin:4px 0 0;">Add project albums — cover photo + multiple room photos — shown on the public homepage</p>
+        </div>
+        <button class="btn-primary" onclick="showAddAlbum()">
+          <i class="fas fa-plus"></i> Add Album
+        </button>
+      </div>
+
+      <div class="table-container" style="overflow-x:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width:80px;">Cover</th>
+              <th>Title / Description</th>
+              <th style="text-align:center;">Photos</th>
+              <th style="text-align:center;">Visibility</th>
+              <th>Created</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="galleryTableBody">
+            <tr><td colspan="6" class="no-data">No albums yet. Click "Add Album" to get started.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+</div>
+
+<!-- MODAL -->
+<div id="modal" class="modal">
+  <div class="modal-content">
+    <span class="modal-close" onclick="closeModal()">&times;</span>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<!-- SheetJS with Styling Support for Excel Export -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+
+<!-- jsPDF for PDF Generation (Manager and Customer downloads) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+<!-- Advanced Estimation Template Generator -->
+<script src="estimation-template.js"></script>
+
+<!-- INLINE LOGIN SCRIPT - Loads first to ensure buttons work -->
+<script>
+console.log('✓ Inline login script loaded');
+
+// Store the current selected role
+let selectedRole = '';
+
+// Show login form for specific role
+function showLoginForm(role) {
+  selectedRole = role;
+  
+  // Hide role selection, show login form
+  document.getElementById('roleSelection').style.display = 'none';
+  document.getElementById('loginFormContainer').style.display = 'block';
+  
+  // Set portal titles — blank for admin (stealth)
+  const titles = {
+    'admin': '',
+    'manager': 'Manager Portal',
+    'customer': 'Customer Portal'
+  };
+  document.getElementById('portalTitle').textContent = titles[role];
+  document.getElementById('loginHeaderTitle').textContent = titles[role] || 'Welcome';
+  
+  // Update username label based on role
+  const usernameLabel = document.getElementById('usernameLabel');
+  if (usernameLabel) {
+    if (role === 'customer') {
+      usernameLabel.innerHTML = '<i class="fas fa-envelope"></i> Email';
+      document.getElementById('inputUsername').placeholder = 'Enter your email';
+    } else {
+      usernameLabel.innerHTML = '<i class="fas fa-user"></i> Username';
+      document.getElementById('inputUsername').placeholder = 'Enter username';
+    }
+  }
+  
+  // Show TOTP field only for admin
+  var totpGroup = document.getElementById('totpGroup');
+  if (totpGroup) totpGroup.style.display = (role === 'admin') ? 'block' : 'none';
+
+  // Clear inputs and errors
+  document.getElementById('inputUsername').value = '';
+  document.getElementById('inputPassword').value = '';
+  var totpInput = document.getElementById('inputTotp');
+  if (totpInput) totpInput.value = '';
+  document.getElementById('loginError').style.display = 'none';
+  document.getElementById('loginError').textContent = '';
+}
+
+// Go back to role selection
+function backToRoleSelection() {
+  document.getElementById('loginFormContainer').style.display = 'none';
+  document.getElementById('roleSelection').style.display = 'block';
+  
+  // Reset header to generic
+  document.getElementById('loginHeaderTitle').textContent = 'Welcome';
+  
+  // Clear inputs and errors
+  document.getElementById('inputUsername').value = '';
+  document.getElementById('inputPassword').value = '';
+  var totpInput = document.getElementById('inputTotp');
+  if (totpInput) totpInput.value = '';
+  var totpGroup = document.getElementById('totpGroup');
+  if (totpGroup) totpGroup.style.display = 'none';
+  document.getElementById('loginError').style.display = 'none';
+  document.getElementById('loginError').textContent = '';
+  
+  selectedRole = '';
+}
+
+// Handle credential form submission
+function handleCredentialSubmit(event) {
+  event.preventDefault();
+  
+  const username = document.getElementById('inputUsername').value.trim();
+  const password = document.getElementById('inputPassword').value.trim();
+  const errorDiv = document.getElementById('loginError');
+  const submitBtn = event.target ? event.target.querySelector('button[type="submit"]') : null;
+
+  // ── Brute-force lockout check ─────────────────────────────────────
+  const LOCK_MAX   = 3;          // failed attempts before lockout
+  const LOCK_MS    = 5 * 60 * 1000; // 5 minutes
+  const _failCount = parseInt(sessionStorage.getItem('_ic_failCount') || '0');
+  const _failTime  = parseInt(sessionStorage.getItem('_ic_failTime')  || '0');
+  const _now       = Date.now();
+
+  if (_failCount >= LOCK_MAX && (_now - _failTime) < LOCK_MS) {
+    const remaining = Math.ceil((LOCK_MS - (_now - _failTime)) / 60000);
+    errorDiv.textContent = `🔒 Too many failed attempts. Try again in ${remaining} min.`;
+    errorDiv.style.display = 'block';
+    if (submitBtn) submitBtn.disabled = true;
+    return;
+  }
+  // If lock expired, reset counter
+  if (_failCount >= LOCK_MAX && (_now - _failTime) >= LOCK_MS) {
+    sessionStorage.removeItem('_ic_failCount');
+    sessionStorage.removeItem('_ic_failTime');
+    if (submitBtn) submitBtn.disabled = false;
+  }
+
+  function _recordFailure() {
+    const newCount = parseInt(sessionStorage.getItem('_ic_failCount') || '0') + 1;
+    sessionStorage.setItem('_ic_failCount', newCount);
+    sessionStorage.setItem('_ic_failTime', Date.now());
+    const attemptsLeft = LOCK_MAX - newCount;
+    if (attemptsLeft > 0) {
+      errorDiv.textContent = (`${errorDiv.textContent} (${attemptsLeft} attempt${attemptsLeft > 1 ? 's' : ''} left)`);
+    } else {
+      errorDiv.textContent = '🔒 Account locked for 5 minutes due to too many failed attempts.';
+      if (submitBtn) submitBtn.disabled = true;
+    }
+    errorDiv.style.display = 'block';
+    setTimeout(function() { if (parseInt(sessionStorage.getItem('_ic_failCount')||'0') < LOCK_MAX) { errorDiv.textContent = ''; errorDiv.style.display = 'none'; } }, 3500);
+  }
+
+  console.log('=== FORM SUBMIT DEBUG ===');
+  console.log('Username:', username);
+  console.log('Selected Role:', selectedRole);
+  console.log('========================');
+  
+  // For customer and manager roles, pass through to main login (individual credentials in database)
+  if (selectedRole === 'customer' || selectedRole === 'manager') {
+    console.log('→ Calling quickLogin for', selectedRole);
+    quickLogin(username, password);
+    return;
+  }
+  
+  // Validate credentials for admin — read from localStorage if changed, else use defaults
+  var _storedCreds = null;
+  try { _storedCreds = JSON.parse(localStorage.getItem('interiorcrew_admin_creds')); } catch(e) {}
+  var _expUser = (_storedCreds && _storedCreds.username) ? _storedCreds.username : atob('aW50ZXJpb3JjcmV3');
+  var _expPass = (_storedCreds && _storedCreds.password) ? _storedCreds.password : atob('QEljcmV3MjAyNiE=');
+  var _expTotp = (_storedCreds && _storedCreds.totp)     ? _storedCreds.totp     : '3201';
+
+  var _enteredTotp = ((document.getElementById('inputTotp') || {}).value || '').trim();
+
+  if (username !== _expUser || password !== _expPass) {
+    console.log('✗ Invalid admin username/password');
+    errorDiv.textContent = '❌ Invalid username or password!';
+    _recordFailure();
+  } else if (_enteredTotp !== _expTotp) {
+    console.log('✗ Invalid security code');
+    errorDiv.textContent = '❌ Invalid security code!';
+    _recordFailure();
+  } else {
+    // Success — reset fail counter
+    sessionStorage.removeItem('_ic_failCount');
+    sessionStorage.removeItem('_ic_failTime');
+    if (submitBtn) submitBtn.disabled = false;
+    // All three factors valid — sync USERS[0] so auth.js USERS.find() matches
+    if (typeof USERS !== 'undefined' && USERS[0]) {
+      USERS[0].username = username;
+      USERS[0].password = password;
+    }
+    console.log('→ Valid admin credentials + security code, calling quickLogin');
+    quickLogin(username, password);
+  }
+}
+
+// Simple inline quickLogin function
+function quickLogin(username, password) {
+  console.log('=== QUICKLOGIN DEBUG ===');
+  console.log('QuickLogin called with username:', username);
+  console.log('QuickLogin role:', selectedRole);
+  console.log('handleLogin function exists?', typeof handleLogin === 'function');
+  
+  // Create login event manually for handleLogin in auth.js module
+  const loginEvent = {
+    preventDefault: () => {},
+    target: {
+      username: { value: username },
+      password: { value: password }
+    }
+  };
+  
+  // Store username and password in the form fields so handleLogin can read them
+  document.getElementById('inputUsername').value = username;
+  document.getElementById('inputPassword').value = password;
+  console.log('Form fields populated');
+  
+  // Store selected role in a hidden element for handleLogin to access
+  if (!document.getElementById('selectedRole')) {
+    const roleSpan = document.createElement('span');
+    roleSpan.id = 'selectedRole';
+    roleSpan.style.display = 'none';
+    document.body.appendChild(roleSpan);
+    console.log('Created selectedRole element');
+  }
+  
+  const titles = {
+    'admin': 'Admin Portal',
+    'manager': 'Manager Portal',
+    'customer': 'Customer Portal'
+  };
+  const roleTitle = titles[selectedRole] || selectedRole;
+  document.getElementById('selectedRole').textContent = roleTitle;
+  console.log('Set selectedRole to:', roleTitle);
+  
+  // Call the main handleLogin from auth.js module
+  if (typeof handleLogin === 'function') {
+    console.log('→ Calling handleLogin...');
+    handleLogin(loginEvent);
+    console.log('← handleLogin returned');
+  } else {
+    console.error('✗ handleLogin function not found!');
+    alert('Error: Login function not loaded. Please refresh the page.');
+  }
+  console.log('=========================');
+}
+
+// ── SECRET ADMIN TRIGGER ──────────────────────────────────────────────
+// Logo clicked 7 times within 4 seconds → silently opens admin login form
+(function() {
+  var _clicks = 0, _timer = null;
+  document.addEventListener('DOMContentLoaded', function() {
+    var trigger = document.getElementById('adminLogoTrigger');
+    if (!trigger) return;
+    trigger.addEventListener('click', function() {
+      _clicks++;
+      if (_timer) clearTimeout(_timer);
+      _timer = setTimeout(function() { _clicks = 0; }, 4000);
+      if (_clicks >= 7) {
+        _clicks = 0;
+        clearTimeout(_timer);
+        // Silently open admin login — showLoginForm handles TOTP field, label, clearing
+        showLoginForm('admin');
+      }
+    });
+  });
+})();
+// ─────────────────────────────────────────────────────────────────────
+</script>
+
+<!-- Core Configuration (Load First - No Dependencies) -->
+<script src="js/config.js"></script>
+<script src="js/constants.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/state.js"></script>
+
+<!-- Infrastructure (Depend on Core) -->
+<script src="js/auth.js"></script>
+<script src="js/navigation.js"></script>
+<script src="js/dashboard.js"></script>
+
+<!-- Business Logic (Depend on Core + Infrastructure) -->
+<script src="js/estimates.js"></script>
+<script src="js/customers.js"></script>
+<script src="js/managers.js"></script>
+<script src="js/projects.js"></script>
+
+<!-- Utilities & Settings (Can depend on all above) -->
+<script src="js/settings.js"></script>
+<script src="js/utils.js"></script>
+
+<!-- Handcrafted Artisan Directory -->
+<script src="js/artisans.js"></script>
+<script src="js/artisan-analytics.js"></script>
+
+<!-- Blogs -->
+<script src="js/blogs.js"></script>
+
+<!-- Gallery -->
+<script src="js/services.js"></script>
+<script src="js/gallery.js"></script>
+
+<!-- Initialization (Must load last - depends on all modules) -->
+<script src="js/init.js"></script>
+
+</body>
+</html>
+

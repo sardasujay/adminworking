@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>InteriorCrew – Estimate Combinations Template</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+  body { font-family: 'Segoe UI', sans-serif; background:#111; color:#e0e0e0; display:flex; align-items:center; justify-content:center; height:100vh; margin:0; }
+  .box { background:#1a1a1a; border:2px solid #c19a6b; border-radius:16px; padding:40px 50px; text-align:center; max-width:480px; }
+  h1   { color:#c19a6b; font-size:22px; margin:0 0 8px 0; }
+  p    { color:#888; font-size:13px; margin:0 0 28px 0; }
+  button { background:#c19a6b; color:#000; border:none; padding:14px 36px; border-radius:8px; font-size:15px; font-weight:700; cursor:pointer; }
+  button:hover { background:#d4aa7a; }
+  .note { font-size:11px; color:#555; margin-top:16px; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>🏠 InteriorCrew</h1>
+  <p>Estimate Template &amp; All Material Combinations<br>Rates loaded from your latest Pricing Configuration.<br>Click below to download the Excel file.</p>
+  <button onclick="generate()">⬇ Download Excel</button>
+  <p class="note">Opens in Microsoft Excel / Google Sheets</p>
+</div>
+
+<script>
+function generate() {
+
+  /* ─────────────────────────────────────────────
+     MATERIAL OPTIONS
+  ───────────────────────────────────────────── */
+  const PLYWOOD  = ['MR (IS 303)', 'BWR (IS 303)', 'BWP (IS 710)', 'HDHMR'];
+  const LAMINATE = ['Matte', 'Gloss', 'Textured', 'Acrylic', 'Veneer'];
+  const HARDWARE = ['Basic', 'Standard', 'Premium', 'Luxury'];
+  const HANDLES  = ['Knobs', 'Pull Handles', 'Profile Handles', 'Concealed Handles', 'Recessed/Flush', 'Handle-less (Push)'];
+
+  /* ─────────────────────────────────────────────
+     LOAD PRICING FROM APP LOCALSTORAGE
+     Falls back to built-in defaults if no config saved yet.
+  ───────────────────────────────────────────── */
+  const _DEFAULT_RATES = {
+    'MR (IS 303)' : { 'Matte':1000, 'Gloss':1000, 'Textured':1100, 'Acrylic':1200, 'Veneer':1200 },
+    'BWR (IS 303)': { 'Matte':1100, 'Gloss':1100, 'Textured':1200, 'Acrylic':1300, 'Veneer':1300 },
+    'BWP (IS 710)': { 'Matte':1250, 'Gloss':1250, 'Textured':1350, 'Acrylic':1450, 'Veneer':1450 },
+    'HDHMR'       : { 'Matte':1150, 'Gloss':1150, 'Textured':1250, 'Acrylic':1350, 'Veneer':1350 },
+  };
+  const _DEFAULT_HW = { 'Basic':30, 'Standard':70, 'Premium':110, 'Luxury':150 };
+
+  // Internal key → template display key mapping (matches settings.js PLYWOOD_MAP)
+  const PLY_INTERNAL_TO_DISPLAY = {
+    'MR Grade'  : 'MR (IS 303)',
+    'BWR Grade' : 'BWR (IS 303)',
+    'BWP Grade' : 'BWP (IS 710)',
+    'HDHMR'     : 'HDHMR',
+  };
+  // Display key → internal key
+  const PLY_DISPLAY_TO_INTERNAL = {
+    'MR (IS 303)' : 'MR Grade',
+    'BWR (IS 303)': 'BWR Grade',
+    'BWP (IS 710)': 'BWP Grade',
+    'HDHMR'       : 'HDHMR',
+  };
+  // Internal laminate key → display key (matches settings.js LAM_MAP)
+  const LAM_INTERNAL_TO_DISPLAY = {
+    'Matte Finish'       : 'Matte',
+    'Gloss Finish'       : 'Gloss',
+    'Textured Laminate'  : 'Textured',
+    'Acrylic'            : 'Acrylic',
+    'Veneer Finish'      : 'Veneer',
+  };
+  const LAM_DISPLAY_TO_INTERNAL = {
+    'Matte'    : 'Matte Finish',
+    'Gloss'    : 'Gloss Finish',
+    'Textured' : 'Textured Laminate',
+    'Acrylic'  : 'Acrylic',
+    'Veneer'   : 'Veneer Finish',
+  };
+
+  let RATES   = JSON.parse(JSON.stringify(_DEFAULT_RATES));
+  let HW_ADDON = { ..._DEFAULT_HW };
+
+  try {
+    const raw = localStorage.getItem('interiorcrew_pricing_config');
+    if (raw) {
+      const cfg = JSON.parse(raw);
+      // Rebuild RATES in display-key space from stored internal-key space
+      if (cfg.combinationRates) {
+        PLYWOOD.forEach(plyDisp => {
+          const plyInt = PLY_DISPLAY_TO_INTERNAL[plyDisp] || plyDisp;
+          const plyRow = cfg.combinationRates[plyInt] || cfg.combinationRates[plyDisp];
+          if (plyRow) {
+            LAMINATE.forEach(lamDisp => {
+              const lamInt = LAM_DISPLAY_TO_INTERNAL[lamDisp] || lamDisp;
+              const val = plyRow[lamInt] !== undefined ? plyRow[lamInt]
+                        : plyRow[lamDisp] !== undefined ? plyRow[lamDisp]
+                        : _DEFAULT_RATES[plyDisp][lamDisp];
+              RATES[plyDisp][lamDisp] = val;
+            });
+          }
+        });
+      }
+      if (cfg.hardwareRates) {
+        HARDWARE.forEach(g => {
+          if (cfg.hardwareRates[g] !== undefined) HW_ADDON[g] = cfg.hardwareRates[g];
+        });
+      }
+    }
+  } catch(e) { /* silently use defaults */ }
+
+  /* ─────────────────────────────────────────────
+     ROOM → PRODUCT DEFINITIONS
+  ───────────────────────────────────────────── */
+  const BEDROOM_PRODUCTS = [
+    'Wardrobe (Swing)','Wardrobe (Sliding)','Loft Storage','Drawer Unit',
+    'Bed with Storage','Bed without Storage','Side Tables','Dressing Table',
+    'Study Table','Open Shelves','TV Unit','Wall Design'
+  ];
+
+  const ROOMS = [
+    { name:'Kitchen', products:[
+        'Lower Cabinets','Upper Cabinets','Loft Storage','Tall Unit','Open Shelves',
+        'Tandem Drawer','Wicker Basket','Bottle Pullout','Pantry Unit','Detergent Cargo',
+        'Cutlery Tray','Plate Tray','Glass Tray','D Tray','Magic Corner'
+      ],
+      manual:['Granite','Tiles']   // manual-rate items (no laminate/ply)
+    },
+    { name:'Master Bedroom',  products: BEDROOM_PRODUCTS },
+    { name:'Kids Bedroom',    products: BEDROOM_PRODUCTS },
+    { name:'Guest Bedroom',   products: BEDROOM_PRODUCTS },
+    { name:'Living Room',   products:['TV Unit','Wall Panels','Wall Design','Crockery Unit','Book Shelf'] },
+    { name:'Extra Room',      products: BEDROOM_PRODUCTS },
+    { name:'Pooja Room',    products:['Pooja Unit','Wall Cladding','Open Shelves'] },
+    { name:'Dining Room',   products:['Crockery Unit','Open Shelves','Wall Design'] },
+    { name:'Utility Area',  products:['Utility Cabinets','Washing Area'] },
+    { name:'Entrance/Foyer',products:['Shoe Rack','Console Unit','Wall Design'] },
+    { name:'Balcony',       products:['Storage Unit','Seating'] },
+  ];
+
+  const wb  = XLSX.utils.book_new();
+
+  /* ════════════════════════════════════════════════
+     SHEET 1 – ESTIMATE TEMPLATE  (fill-in sheet)
+  ════════════════════════════════════════════════ */
+  const tmplData = [];
+
+  // Banner
+  tmplData.push(['INTERIOR CREW — Estimate Template', '', '', '', '', '', '', '', '', '', '', '', '']);
+  tmplData.push(['Fill in Dimensions & select materials for each item. Duplicate rows for multiple configurations.', '', '', '', '', '', '', '', '', '', '', '', '']);
+  tmplData.push(['', '', '', '', '', '', '', '', '', '', '', '', '']);
+
+  // Options reference row
+  tmplData.push([
+    `Plywood options → ${PLYWOOD.join(' | ')}`,
+    `Laminate options → ${LAMINATE.join(' | ')}`,
+    `Hardware options → ${HARDWARE.join(' | ')}`,
+    `Handle options → ${HANDLES.join(' | ')}`,
+    '', '', '', '', '', '', '', '', ''
+  ]);
+  tmplData.push(['', '', '', '', '', '', '', '', '', '', '', '', '']);
+
+  // Column headers
+  const T_HDR = tmplData.length;
+  tmplData.push([
+    'Sr.', 'Room / Area', 'Product Type', 'Plywood', 'Laminate',
+    'Hinge Grade', 'Channel Grade', 'Handles',
+    'Width (in)', 'Height (in)', 'Depth (in)',
+    'Rate (₹/sqft)', 'Total (₹)'
+  ]);
+
+  let sr = 1;
+  ROOMS.forEach(room => {
+    room.products.forEach(prod => {
+      const defRate = (RATES['BWR (IS 303)'] && RATES['BWR (IS 303)']['Matte'] !== undefined)
+        ? (RATES['BWR (IS 303)']['Matte'] + HW_ADDON['Standard'])
+        : 1170;
+      tmplData.push([sr++, room.name, prod, 'BWR (IS 303)', 'Matte', 'Standard', 'Standard', 'Knobs', '', '', '', defRate, '']);
+    });
+    (room.manual || []).forEach(prod => {
+      tmplData.push([sr++, room.name, prod, '—', '—', '—', '—', '—', '', '', '', '(manual rate)', '']);
+    });
+  });
+
+  const wsT = XLSX.utils.aoa_to_sheet(tmplData);
+  wsT['!cols'] = [
+    {wch:5},{wch:18},{wch:22},{wch:14},{wch:12},
+    {wch:13},{wch:14},{wch:22},
+    {wch:10},{wch:10},{wch:10},{wch:13},{wch:13}
+  ];
+
+  // Merge banner rows
+  wsT['!merges'] = [
+    { s:{r:0,c:0}, e:{r:0,c:12} },
+    { s:{r:1,c:0}, e:{r:1,c:12} },
+    { s:{r:3,c:0}, e:{r:3,c:3} },
+  ];
+
+  // Style header row
+  const C = (r, c) => XLSX.utils.encode_cell({r, c});
+  if (wsT[C(0,0)]) wsT[C(0,0)].s = { font:{name:'Calibri',sz:14,bold:true,color:{rgb:'C19A6B'}}, fill:{fgColor:{rgb:'000000'}}, alignment:{horizontal:'center',vertical:'center'} };
+  if (wsT[C(1,0)]) wsT[C(1,0)].s = { font:{name:'Calibri',sz:10,italic:true,color:{rgb:'888888'}}, fill:{fgColor:{rgb:'111111'}}, alignment:{horizontal:'center',vertical:'center'} };
+  for (let c = 0; c < 13; c++) {
+    const cell = C(T_HDR, c);
+    if (wsT[cell]) wsT[cell].s = {
+      font:{name:'Calibri',sz:10,bold:true,color:{rgb:'FFFFFF'}},
+      fill:{fgColor:{rgb:'C19A6B'}},
+      alignment:{horizontal:'center',vertical:'center'},
+      border:{top:{style:'thin'},bottom:{style:'thin'},left:{style:'thin'},right:{style:'thin'}}
+    };
+  }
+  // Zebra stripe data rows
+  for (let r = T_HDR + 1; r < tmplData.length; r++) {
+    const bg = ((r - T_HDR) % 2 === 0) ? 'FFFFFF' : 'FFF8F0';
+    for (let c = 0; c < 13; c++) {
+      const cell = C(r, c);
+      if (!wsT[cell]) wsT[cell] = {t:'z',v:''};
+      wsT[cell].s = {
+        font:{name:'Calibri',sz:10},
+        fill:{fgColor:{rgb:bg}},
+        alignment:{horizontal: c===0?'center':(c>=8?'right':'left'), vertical:'center'},
+        border:{top:{style:'thin',color:{rgb:'DDDDDD'}},bottom:{style:'thin',color:{rgb:'DDDDDD'}},left:{style:'thin',color:{rgb:'DDDDDD'}},right:{style:'thin',color:{rgb:'DDDDDD'}}}
+      };
+    }
+  }
+  wsT['!pageSetup'] = {paperSize:9, orientation:'landscape', fitToWidth:1};
+  XLSX.utils.book_append_sheet(wb, wsT, 'Estimate Template');
+
+  /* ════════════════════════════════════════════════
+     SHEET 2 – ALL COMBINATIONS  (Plywood × Laminate × Hardware)
+     One row per: Room × Product × Plywood × Laminate × Hardware grade
+     Handles column lists all options (user picks)
+  ════════════════════════════════════════════════ */
+  const comboData = [];
+
+  comboData.push(['INTERIOR CREW — All Material Combinations', '', '', '', '', '', '', '', '', '']);
+  comboData.push(['Every Plywood × Laminate × Hardware combination per product. Use as a rate-card reference.', '', '', '', '', '', '', '', '', '']);
+  comboData.push(['', '', '', '', '', '', '', '', '', '']);
+
+  const C2_HDR = comboData.length;
+  comboData.push([
+    'Sr.', 'Room / Area', 'Product Type',
+    'Plywood', 'Laminate', 'Hardware Grade',
+    'Base Rate (₹/sqft)', 'HW Add-on (₹/sqft)', 'Total Rate (₹/sqft)',
+    'Handle Options (choose one)'
+  ]);
+
+  let sr2 = 1;
+  ROOMS.forEach(room => {
+    room.products.forEach(prod => {
+      PLYWOOD.forEach(ply => {
+        LAMINATE.forEach(lam => {
+          HARDWARE.forEach(hw => {
+            const baseRate = RATES[ply][lam];
+            const hwAdd   = HW_ADDON[hw];
+            comboData.push([
+              sr2++,
+              room.name,
+              prod,
+              ply,
+              lam,
+              hw,
+              baseRate,
+              hwAdd,
+              baseRate + hwAdd,
+              HANDLES.join(' | ')
+            ]);
+          });
+        });
+      });
+    });
+    // Manual items
+    (room.manual || []).forEach(prod => {
+      comboData.push([sr2++, room.name, prod, '—', '—', '—', 'Manual Rate', 0, 'Manual Rate', HANDLES.join(' | ')]);
+    });
+  });
+
+  const wsC = XLSX.utils.aoa_to_sheet(comboData);
+  wsC['!cols'] = [
+    {wch:7},{wch:18},{wch:22},{wch:14},{wch:11},
+    {wch:14},{wch:18},{wch:18},{wch:18},{wch:50}
+  ];
+  wsC['!merges'] = [
+    { s:{r:0,c:0}, e:{r:0,c:9} },
+    { s:{r:1,c:0}, e:{r:1,c:9} },
+  ];
+
+  const C2 = (r, c) => XLSX.utils.encode_cell({r, c});
+  if (wsC[C2(0,0)]) wsC[C2(0,0)].s = { font:{name:'Calibri',sz:14,bold:true,color:{rgb:'C19A6B'}}, fill:{fgColor:{rgb:'000000'}}, alignment:{horizontal:'center',vertical:'center'} };
+  if (wsC[C2(1,0)]) wsC[C2(1,0)].s = { font:{name:'Calibri',sz:10,italic:true,color:{rgb:'888888'}}, fill:{fgColor:{rgb:'111111'}}, alignment:{horizontal:'center',vertical:'center'} };
+  for (let c = 0; c < 10; c++) {
+    const cell = C2(C2_HDR, c);
+    if (wsC[cell]) wsC[cell].s = {
+      font:{name:'Calibri',sz:10,bold:true,color:{rgb:'FFFFFF'}},
+      fill:{fgColor:{rgb:'9C27B0'}},
+      alignment:{horizontal:'center',vertical:'center',wrapText:true},
+      border:{top:{style:'thin'},bottom:{style:'thin'},left:{style:'thin'},right:{style:'thin'}}
+    };
+  }
+  // Color code by plywood type
+  const PLY_COLORS = {'MR (IS 303)':'FFF8DC','BWR (IS 303)':'E8F5E9','BWP (IS 710)':'E3F2FD','HDHMR':'FDE7F3'};
+  for (let r = C2_HDR + 1; r < comboData.length; r++) {
+    const rowPly = comboData[r][3];
+    const bg = PLY_COLORS[rowPly] || 'FFFFFF';
+    for (let c = 0; c < 10; c++) {
+      const cell = C2(r, c);
+      if (!wsC[cell]) wsC[cell] = {t:'z',v:''};
+      wsC[cell].s = {
+        font:{name:'Calibri',sz:10,color:{rgb: c===8?'1B5E20':'222222'}, bold: c===8},
+        fill:{fgColor:{rgb:bg}},
+        alignment:{horizontal: c===0?'center':(c>=6&&c<=8?'right':'left'), vertical:'center'},
+        border:{top:{style:'thin',color:{rgb:'DDDDDD'}},bottom:{style:'thin',color:{rgb:'DDDDDD'}},left:{style:'thin',color:{rgb:'DDDDDD'}},right:{style:'thin',color:{rgb:'DDDDDD'}}}
+      };
+    }
+  }
+  wsC['!pageSetup'] = {paperSize:9, orientation:'landscape', fitToWidth:1};
+  XLSX.utils.book_append_sheet(wb, wsC, 'All Combinations');
+
+  /* ════════════════════════════════════════════════
+     SHEET 3 – RATE CARD  (quick lookup Plywood × Laminate)
+  ════════════════════════════════════════════════ */
+  const rcData = [];
+  rcData.push(['INTERIOR CREW — Rate Card', '', '', '', '', '']);
+  rcData.push(['Plywood + Laminate base rates per sq.ft (₹). Add Hardware grade add-on for final rate.', '', '', '', '', '']);
+  rcData.push(['', '', '', '', '', '']);
+
+  // Plywood × Laminate table
+  rcData.push(['Plywood \\ Laminate', ...LAMINATE]);
+  PLYWOOD.forEach(ply => {
+    rcData.push([ply, ...LAMINATE.map(lam => RATES[ply][lam])]);
+  });
+  rcData.push(['', '', '', '', '', '']);
+  rcData.push(['Hardware Add-on (₹/sqft):', '', '', '', '', '']);
+  HARDWARE.forEach(hw => rcData.push([hw, HW_ADDON[hw], '', '', '', '']));
+
+  const wsR = XLSX.utils.aoa_to_sheet(rcData);
+  wsR['!cols'] = [{wch:18},{wch:12},{wch:12},{wch:12},{wch:12},{wch:12}];
+  wsR['!merges'] = [
+    { s:{r:0,c:0}, e:{r:0,c:5} },
+    { s:{r:1,c:0}, e:{r:1,c:5} },
+  ];
+  const C3 = (r, c) => XLSX.utils.encode_cell({r, c});
+  if (wsR[C3(0,0)]) wsR[C3(0,0)].s = { font:{name:'Calibri',sz:14,bold:true,color:{rgb:'C19A6B'}}, fill:{fgColor:{rgb:'000000'}}, alignment:{horizontal:'center'} };
+  // Header row for rate table
+  for (let c = 0; c < 6; c++) {
+    const cell = C3(3, c);
+    if (wsR[cell]) wsR[cell].s = { font:{name:'Calibri',sz:10,bold:true,color:{rgb:'FFFFFF'}}, fill:{fgColor:{rgb:'C19A6B'}}, alignment:{horizontal:'center'}, border:{top:{style:'thin'},bottom:{style:'thin'},left:{style:'thin'},right:{style:'thin'}} };
+  }
+  PLYWOOD.forEach((ply, ri) => {
+    const rowBg = PLY_COLORS[ply] || 'FFFFFF';
+    for (let c = 0; c < 6; c++) {
+      const cell = C3(4 + ri, c);
+      if (wsR[cell]) wsR[cell].s = { font:{name:'Calibri',sz:11,bold:c===0,color:{rgb:'222222'}}, fill:{fgColor:{rgb:rowBg}}, alignment:{horizontal:c===0?'left':'center'}, border:{top:{style:'thin',color:{rgb:'CCCCCC'}},bottom:{style:'thin',color:{rgb:'CCCCCC'}},left:{style:'thin',color:{rgb:'CCCCCC'}},right:{style:'thin',color:{rgb:'CCCCCC'}}} };
+    }
+  });
+  XLSX.utils.book_append_sheet(wb, wsR, 'Rate Card');
+
+  /* ─── Download ─── */
+  XLSX.writeFile(wb, 'InteriorCrew_EstimateTemplate_AllCombinations.xlsx');
+}
+</script>
+</body>
+</html>

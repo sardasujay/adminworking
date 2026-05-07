@@ -1,0 +1,328 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blog – InteriorCrew</title>
+<meta name="description" content="Interior design tips, project showcases and home decor inspiration by InteriorCrew, Bangalore.">
+
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Poppins', sans-serif; background: #0d0d0d; color: #e0e0e0; min-height: 100vh; }
+
+  /* Header */
+  .blog-header {
+    background: linear-gradient(135deg, #1a1a1a 0%, #111 100%);
+    border-bottom: 2px solid #c19a6b;
+    padding: 20px 32px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+  .blog-header .brand { display: flex; align-items: center; gap: 14px; text-decoration: none; }
+  .blog-header .brand i { font-size: 26px; color: #c19a6b; }
+  .blog-header .brand h1 { font-family: 'Playfair Display', serif; font-size: 20px; color: #c19a6b; }
+  .blog-header .brand p { font-size: 12px; color: #888; }
+  .blog-header a.back-link { color: #888; font-size: 13px; text-decoration: none; transition: color 0.2s; }
+  .blog-header a.back-link:hover { color: #c19a6b; }
+
+  /* Controls */
+  .blog-controls {
+    background: #161616; border-bottom: 1px solid #222;
+    padding: 14px 32px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .blog-controls input, .blog-controls select {
+    background: #0a0a0a; border: 1px solid #333; color: #fff;
+    padding: 9px 14px; border-radius: 8px; font-size: 13px;
+    font-family: 'Poppins', sans-serif; outline: none; transition: border-color 0.2s;
+  }
+  .blog-controls input:focus, .blog-controls select:focus { border-color: #c19a6b; }
+  .blog-controls input { flex: 1; min-width: 200px; }
+  #blogCount { color: #666; font-size: 13px; margin-left: auto; white-space: nowrap; }
+
+  /* Layout */
+  .blog-layout { max-width: 1200px; margin: 0 auto; padding: 32px 24px; display: grid; grid-template-columns: 1fr 300px; gap: 32px; }
+
+  /* Featured Post */
+  .featured-post {
+    grid-column: 1 / -1; background: #161616; border: 1px solid #333;
+    border-radius: 16px; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr;
+    margin-bottom: 8px; transition: border-color 0.2s;
+  }
+  .featured-post:hover { border-color: #c19a6b; }
+  .featured-post .fp-image { width: 100%; height: 300px; object-fit: cover; display: block; }
+  .featured-post .fp-image-placeholder { width: 100%; height: 300px; background: linear-gradient(135deg, #1a1a1a, #0a0a0a); display: flex; align-items: center; justify-content: center; font-size: 64px; color: #222; }
+  .featured-post .fp-body { padding: 32px; display: flex; flex-direction: column; justify-content: center; }
+  .featured-badge { display: inline-block; background: #c19a6b; color: #000; font-size: 10px; font-weight: 700; padding: 4px 10px; border-radius: 10px; margin-bottom: 12px; letter-spacing: 0.5px; }
+  .fp-body .post-cat { color: #c19a6b; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+  .fp-body h2 { font-family: 'Playfair Display', serif; font-size: 26px; color: #fff; line-height: 1.3; margin-bottom: 12px; }
+  .fp-body .post-excerpt { color: #aaa; font-size: 14px; line-height: 1.7; margin-bottom: 20px; }
+  .fp-body .post-meta { color: #666; font-size: 12px; margin-bottom: 16px; display: flex; gap: 16px; flex-wrap: wrap; }
+  .btn-read { display: inline-block; padding: 11px 24px; background: #c19a6b; color: #000; font-weight: 700; font-size: 13px; border-radius: 6px; text-decoration: none; transition: background 0.2s; }
+  .btn-read:hover { background: #e1b87a; }
+
+  /* Posts Grid */
+  .posts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+  .post-card { background: #161616; border: 1px solid #222; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; transition: transform 0.2s, border-color 0.2s; }
+  .post-card:hover { transform: translateY(-3px); border-color: #c19a6b; }
+  .post-card .pc-image { width: 100%; height: 160px; object-fit: cover; display: block; background: #0a0a0a; }
+  .post-card .pc-placeholder { width: 100%; height: 160px; background: linear-gradient(135deg, #1a1a1a, #0a0a0a); display: flex; align-items: center; justify-content: center; font-size: 40px; color: #222; }
+  .post-card .pc-body { padding: 16px; flex: 1; display: flex; flex-direction: column; }
+  .pc-cat { color: #c19a6b; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+  .pc-title { font-family: 'Playfair Display', serif; font-size: 16px; color: #fff; line-height: 1.4; margin-bottom: 8px; }
+  .pc-excerpt { color: #999; font-size: 12px; line-height: 1.6; flex: 1; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 12px; }
+  .pc-meta { color: #555; font-size: 11px; display: flex; justify-content: space-between; align-items: center; }
+  .pc-read { color: #c19a6b; font-size: 12px; font-weight: 600; text-decoration: none; transition: color 0.2s; }
+  .pc-read:hover { color: #e1b87a; }
+
+  /* Sidebar */
+  .blog-sidebar { display: flex; flex-direction: column; gap: 20px; position: sticky; top: 62px; align-self: start; max-height: calc(100vh - 80px); overflow-y: auto; }
+  .sidebar-widget { background: #161616; border: 1px solid #222; border-radius: 12px; padding: 20px; }
+  .sidebar-widget h4 { color: #c19a6b; font-size: 14px; font-weight: 700; margin-bottom: 14px; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid #222; padding-bottom: 10px; }
+  .cat-tag { display: inline-block; background: #1a1a1a; border: 1px solid #333; color: #aaa; font-size: 12px; padding: 5px 12px; border-radius: 20px; margin: 4px; cursor: pointer; transition: all 0.2s; text-decoration: none; }
+  .cat-tag:hover, .cat-tag.active { background: rgba(193,154,107,0.15); border-color: #c19a6b; color: #c19a6b; }
+  .recent-item { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid #1a1a1a; cursor: pointer; transition: color 0.2s; }
+  .recent-item:last-child { border-bottom: none; }
+  .recent-item img { width: 50px; height: 38px; object-fit: cover; border-radius: 4px; flex-shrink: 0; }
+  .recent-item .ri-info p { font-size: 12px; color: #ccc; line-height: 1.4; }
+  .recent-item .ri-info span { font-size: 11px; color: #555; }
+  .recent-item:hover .ri-info p { color: #c19a6b; }
+
+  /* Full Post View */
+  #fullPostView { display: none; max-width: 820px; margin: 0 auto; padding: 32px 24px; }
+  .fp-cover { width: 100%; max-height: 380px; object-fit: cover; border-radius: 12px; margin-bottom: 28px; display: block; }
+  .full-post-title { font-family: 'Playfair Display', serif; font-size: 34px; color: #fff; line-height: 1.25; margin-bottom: 14px; }
+  .full-post-meta { color: #888; font-size: 13px; display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid #222; }
+  .full-post-body { color: #ccc; font-size: 15px; line-height: 1.9; }
+  .full-post-body h2 { color: #c19a6b; font-family: 'Playfair Display', serif; font-size: 22px; margin: 28px 0 12px; }
+  .full-post-body p { margin-bottom: 16px; }
+  .full-post-tags { margin-top: 28px; padding-top: 16px; border-top: 1px solid #222; }
+  .tag-pill { display: inline-block; background: #1a1a1a; border: 1px solid #333; color: #888; font-size: 12px; padding: 4px 12px; border-radius: 20px; margin: 3px; }
+  .back-to-list { display: inline-flex; align-items: center; gap: 8px; color: #c19a6b; cursor: pointer; font-size: 14px; font-weight: 600; margin-bottom: 24px; transition: color 0.2s; }
+  .back-to-list:hover { color: #e1b87a; }
+
+  /* Empty */
+  .empty-blog { text-align: center; padding: 80px 24px; color: #333; grid-column: 1 / -1; }
+  .empty-blog i { font-size: 56px; display: block; margin-bottom: 14px; }
+
+  /* Footer */
+  .blog-footer { text-align: center; padding: 24px; color: #444; font-size: 12px; border-top: 1px solid #1a1a1a; }
+
+  @media (max-width: 768px) {
+    .blog-layout { grid-template-columns: 1fr; }
+    .featured-post { grid-template-columns: 1fr; }
+    .featured-post .fp-image, .featured-post .fp-image-placeholder { height: 200px; }
+    .blog-header { padding: 16px; }
+    .blog-controls { padding: 12px 16px; }
+    .blog-layout { padding: 20px 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="blog-header">
+  <a class="brand" href="index.html">
+    <i class="fas fa-home"></i>
+    <div><h1>InteriorCrew</h1><p>Interior Design Blog</p></div>
+  </a>
+  <a href="index.html" class="back-link"><i class="fas fa-arrow-left"></i> Back to Home</a>
+</header>
+
+<div class="blog-controls">
+  <input type="text" id="blogSearch" placeholder="🔍  Search posts..." oninput="renderBlog()">
+  <select id="blogCatFilter" onchange="renderBlog()"><option value="">All Categories</option></select>
+  <span id="blogCount"></span>
+</div>
+
+<!-- Main Blog List View -->
+<div id="blogListView">
+  <div class="blog-layout" id="blogLayout"></div>
+</div>
+
+<!-- Full Post View -->
+<div id="fullPostView">
+  <div class="back-to-list" onclick="showBlogList()">
+    <i class="fas fa-arrow-left"></i> Back to all posts
+  </div>
+  <div id="fullPostContent"></div>
+</div>
+
+<footer class="blog-footer">
+  © 2025 InteriorCrew &nbsp;|&nbsp; Premium Interior Designers in Bangalore &nbsp;|&nbsp; 8792926571
+</footer>
+
+<script>
+  const BLOG_KEY = 'interiorcrew_blogs';
+
+  function getPublishedBlogs() {
+    try { return (JSON.parse(localStorage.getItem(BLOG_KEY)) || []).filter(b => b.status === 'published'); }
+    catch { return []; }
+  }
+
+  function renderBlog() {
+    const all = getPublishedBlogs().sort((a, b) => new Date(b.publishedAt || b.createdAt) - new Date(a.publishedAt || a.createdAt));
+    const search = document.getElementById('blogSearch').value.toLowerCase();
+    const cat = document.getElementById('blogCatFilter').value;
+
+    // Populate category filter
+    const cats = [...new Set(all.map(b => b.category).filter(Boolean))].sort();
+    const catSel = document.getElementById('blogCatFilter');
+    const curCat = cat || catSel.value;
+    catSel.innerHTML = '<option value="">All Categories</option>' + cats.map(c => `<option value="${c}" ${c===curCat?'selected':''}>${c}</option>`).join('');
+
+    let filtered = all.filter(b => {
+      const matchS = !search || b.title.toLowerCase().includes(search) || (b.excerpt||'').toLowerCase().includes(search) || (b.content||'').toLowerCase().includes(search);
+      const matchC = !catSel.value || b.category === catSel.value;
+      return matchS && matchC;
+    });
+
+    document.getElementById('blogCount').textContent = filtered.length + ' post' + (filtered.length !== 1 ? 's' : '');
+
+    const layout = document.getElementById('blogLayout');
+
+    if (filtered.length === 0) {
+      layout.innerHTML = `<div class="empty-blog"><i class="fas fa-pen-nib"></i><p style="font-size:16px;">No blog posts yet. Check back soon!</p></div>`;
+      return;
+    }
+
+    const featured = filtered.find(b => b.featured) || filtered[0];
+    const rest = filtered.filter(b => b.id !== featured.id);
+
+    // Build sidebar
+    const recentHtml = all.slice(0, 5).map(b => `
+      <div class="recent-item" onclick="openPost('${b.id}')">
+        ${b.cover ? `<img src="${b.cover}" alt="${b.title}">` : `<div style="width:50px;height:38px;background:#1a1a1a;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#333;flex-shrink:0;"><i class="fas fa-image"></i></div>`}
+        <div class="ri-info"><p>${b.title}</p><span>${formatBDate(b.publishedAt || b.createdAt)}</span></div>
+      </div>`).join('');
+
+    const catTagsHtml = cats.map(c => `<a class="cat-tag" onclick="filterByCat('${c}')">${c}</a>`).join('');
+
+    const sidebarHtml = `
+      <aside class="blog-sidebar">
+        <div class="sidebar-widget">
+          <h4><i class="fas fa-tag"></i> Categories</h4>
+          <div>${catTagsHtml || '<span style="color:#555;font-size:13px;">No categories yet</span>'}</div>
+        </div>
+        <div class="sidebar-widget">
+          <h4><i class="fas fa-clock"></i> Recent Posts</h4>
+          ${recentHtml || '<span style="color:#555;font-size:13px;">No posts yet</span>'}
+        </div>
+        <div class="sidebar-widget" style="background:linear-gradient(135deg,#1a1208,#161616);border-color:#c19a6b;">
+          <h4><i class="fas fa-phone"></i> Contact Us</h4>
+          <p style="color:#aaa;font-size:13px;line-height:1.7;margin-bottom:14px;">Want a custom interior design? Get a free consultation.</p>
+          <a href="https://wa.me/918792926571" target="_blank" style="display:block;text-align:center;padding:10px;background:#25d366;color:#fff;border-radius:6px;font-weight:700;font-size:13px;text-decoration:none;"><i class="fab fa-whatsapp"></i> Chat on WhatsApp</a>
+        </div>
+      </aside>`;
+
+    // Featured post HTML
+    const featuredHtml = `
+      <div class="featured-post" onclick="openPost('${featured.id}')" style="cursor:pointer;">
+        ${featured.cover
+          ? `<img class="fp-image" src="${featured.cover}" alt="${featured.title}">`
+          : `<div class="fp-image-placeholder"><i class="fas fa-newspaper"></i></div>`}
+        <div class="fp-body">
+          <span class="featured-badge">★ Featured</span>
+          <div class="post-cat">${featured.category || ''}</div>
+          <h2>${featured.title}</h2>
+          <p class="post-excerpt">${featured.excerpt || ''}</p>
+          <div class="post-meta">
+            <span><i class="fas fa-user"></i> ${featured.author || 'InteriorCrew'}</span>
+            <span><i class="fas fa-calendar"></i> ${formatBDate(featured.publishedAt || featured.createdAt)}</span>
+          </div>
+          <span class="btn-read">Read Post <i class="fas fa-arrow-right"></i></span>
+        </div>
+      </div>`;
+
+    // Rest posts grid
+    const postsHtml = rest.length > 0 ? `
+      <div>
+        <div class="posts-grid">
+          ${rest.map(b => `
+            <div class="post-card" onclick="openPost('${b.id}')" style="cursor:pointer;">
+              ${b.cover
+                ? `<img class="pc-image" src="${b.cover}" alt="${b.title}" loading="lazy">`
+                : `<div class="pc-placeholder"><i class="fas fa-pen-nib"></i></div>`}
+              <div class="pc-body">
+                <div class="pc-cat">${b.category || ''}</div>
+                <div class="pc-title">${b.title}</div>
+                <div class="pc-excerpt">${b.excerpt || ''}</div>
+                <div class="pc-meta">
+                  <span>${formatBDate(b.publishedAt || b.createdAt)}</span>
+                  <span class="pc-read">Read more →</span>
+                </div>
+              </div>
+            </div>`).join('')}
+        </div>
+      </div>` : '<div></div>';
+
+    layout.innerHTML = featuredHtml + postsHtml + sidebarHtml;
+  }
+
+  function openPost(id) {
+    const blogs = getPublishedBlogs();
+    const b = blogs.find(b => b.id === id);
+    if (!b) return;
+
+    document.getElementById('blogListView').style.display = 'none';
+    document.getElementById('fullPostView').style.display = 'block';
+    window.scrollTo(0, 0);
+
+    const tagsHtml = (b.tags || []).length > 0
+      ? `<div class="full-post-tags">${b.tags.map(t => `<span class="tag-pill">${t}</span>`).join('')}</div>`
+      : '';
+
+    // Convert content: ## headings and blank lines to paragraphs
+    const bodyHtml = (b.content || '')
+      .split('\n')
+      .map(line => {
+        if (line.startsWith('## ')) return `<h2>${line.slice(3)}</h2>`;
+        if (line.trim() === '') return '';
+        return `<p>${line}</p>`;
+      })
+      .join('');
+
+    document.getElementById('fullPostContent').innerHTML = `
+      ${b.cover ? `<img class="fp-cover" src="${b.cover}" alt="${b.title}">` : ''}
+      <div class="post-cat" style="color:#c19a6b;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;">${b.category || ''}</div>
+      <h1 class="full-post-title">${b.title}</h1>
+      <div class="full-post-meta">
+        <span><i class="fas fa-user"></i> ${b.author || 'InteriorCrew'}</span>
+        <span><i class="fas fa-calendar"></i> ${formatBDate(b.publishedAt || b.createdAt)}</span>
+        ${(b.tags||[]).length > 0 ? `<span><i class="fas fa-tag"></i> ${b.tags.slice(0,3).join(', ')}</span>` : ''}
+      </div>
+      <div class="full-post-body">${bodyHtml}</div>
+      ${tagsHtml}
+      <div style="margin-top:32px;padding:20px;background:#161616;border-radius:10px;border-left:3px solid #c19a6b;">
+        <p style="color:#aaa;font-size:14px;margin-bottom:12px;">Interested in transforming your home? Get a free consultation from InteriorCrew.</p>
+        <a href="https://wa.me/918792926571?text=Hi! I read your blog '${encodeURIComponent(b.title)}' and would like a consultation." target="_blank"
+          style="display:inline-block;padding:11px 22px;background:#25d366;color:#fff;border-radius:6px;font-weight:700;font-size:13px;text-decoration:none;">
+          <i class="fab fa-whatsapp"></i> Contact Us on WhatsApp
+        </a>
+      </div>`;
+  }
+
+  function showBlogList() {
+    document.getElementById('fullPostView').style.display = 'none';
+    document.getElementById('blogListView').style.display = 'block';
+    window.scrollTo(0, 0);
+  }
+
+  function filterByCat(cat) {
+    document.getElementById('blogCatFilter').value = cat;
+    renderBlog();
+    window.scrollTo(0, 0);
+  }
+
+  function formatBDate(iso) {
+    if (!iso) return '';
+    return new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  window.addEventListener('DOMContentLoaded', renderBlog);
+</script>
+</body>
+</html>
+
+

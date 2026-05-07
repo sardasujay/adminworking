@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interior Design Requirement Tool</title>
+  <link rel="stylesheet" href="requirement-tool.css" />
+</head>
+<body>
+  <div class="app-wrapper">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <span class="brand-icon">🏠</span>
+          <span class="brand-name">InteriorIQ</span>
+        </div>
+        <div class="step-indicator" id="stepIndicator">
+          <div class="step active" data-step="1"><span>1</span><label>Property</label></div>
+          <div class="step-line"></div>
+          <div class="step" data-step="2"><span>2</span><label>Rooms</label></div>
+          <div class="step-line"></div>
+          <div class="step" data-step="3"><span>3</span><label>Configure</label></div>
+          <div class="step-line"></div>
+          <div class="step" data-step="4"><span>4</span><label>Add-ons</label></div>
+          <div class="step-line"></div>
+          <div class="step" data-step="5"><span>5</span><label>Summary</label></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="app-main">
+
+      <!-- STEP 1: Property Type -->
+      <section class="step-section active" id="step1">
+        <div class="section-header">
+          <h2>What type of property are you designing?</h2>
+          <p class="section-sub">Select your property type to get started</p>
+        </div>
+        <div class="tile-grid property-grid">
+          <div class="tile property-tile" data-value="1BHK">
+            <div class="tile-icon">🏢</div>
+            <div class="tile-label">1 BHK</div>
+            <div class="tile-desc">1 Bedroom · Hall · Kitchen</div>
+          </div>
+          <div class="tile property-tile" data-value="2BHK">
+            <div class="tile-icon">🏠</div>
+            <div class="tile-label">2 BHK</div>
+            <div class="tile-desc">2 Bedrooms · Hall · Kitchen</div>
+          </div>
+          <div class="tile property-tile" data-value="3BHK">
+            <div class="tile-icon">🏡</div>
+            <div class="tile-label">3 BHK</div>
+            <div class="tile-desc">3 Bedrooms · Hall · Kitchen</div>
+          </div>
+          <div class="tile property-tile" data-value="4BHK">
+            <div class="tile-icon">🏘️</div>
+            <div class="tile-label">4 BHK</div>
+            <div class="tile-desc">4 Bedrooms · Hall · Kitchen</div>
+          </div>
+          <div class="tile property-tile" data-value="Villa">
+            <div class="tile-icon">🏰</div>
+            <div class="tile-label">Villa</div>
+            <div class="tile-desc">Spacious multi-level home</div>
+          </div>
+          <div class="tile property-tile custom-tile" data-value="Custom">
+            <div class="tile-icon">✏️</div>
+            <div class="tile-label">Custom</div>
+            <div class="tile-desc">Enter your own configuration</div>
+          </div>
+        </div>
+        <!-- Custom property input -->
+        <div class="custom-input-box hidden" id="customPropertyBox">
+          <input type="text" id="customPropertyInput" class="custom-input" placeholder="Describe your property type (e.g., Duplex, Studio)..." />
+          <button class="btn-confirm" id="confirmCustomProperty">Confirm →</button>
+        </div>
+        <div class="step-nav">
+          <button class="btn-next" id="step1Next" disabled>Next: Select Rooms →</button>
+        </div>
+      </section>
+
+      <!-- STEP 2: Room Selection -->
+      <section class="step-section" id="step2">
+        <div class="section-header">
+          <h2>Which rooms need to be designed?</h2>
+          <p class="section-sub">Select all rooms that apply — you can configure each one next</p>
+        </div>
+        <div class="tile-grid room-grid" id="roomGrid">
+          <!-- Rooms injected by JS -->
+        </div>
+        <div class="custom-add-row">
+          <input type="text" id="customRoomInput" class="custom-input" placeholder="Add a custom room..." />
+          <button class="btn-add" id="addCustomRoom">+ Add Room</button>
+        </div>
+        <div class="step-nav">
+          <button class="btn-back" id="step2Back">← Back</button>
+          <button class="btn-next" id="step2Next" disabled>Next: Configure Rooms →</button>
+        </div>
+      </section>
+
+      <!-- STEP 3: Room Configuration -->
+      <section class="step-section" id="step3">
+        <div class="section-header">
+          <h2>Configure each room</h2>
+          <p class="section-sub">Click on a room tab to set its requirements</p>
+        </div>
+        <div class="room-tabs" id="roomTabs"></div>
+        <div class="room-config-panels" id="roomConfigPanels"></div>
+        <div class="step-nav">
+          <button class="btn-back" id="step3Back">← Back</button>
+          <button class="btn-next" id="step3Next">Next: Add-ons →</button>
+        </div>
+      </section>
+
+      <!-- STEP 4: Global Add-ons -->
+      <section class="step-section" id="step4">
+        <div class="section-header">
+          <h2>Project Add-ons</h2>
+          <p class="section-sub">Select any additional services for your project</p>
+        </div>
+        <div class="addons-grid" id="addonsGrid">
+          <!-- Add-ons injected by JS -->
+        </div>
+        <div class="custom-add-row">
+          <input type="text" id="customAddonInput" class="custom-input" placeholder="Add a custom add-on..." />
+          <button class="btn-add" id="addCustomAddon">+ Add</button>
+        </div>
+        <div class="step-nav">
+          <button class="btn-back" id="step4Back">← Back</button>
+          <button class="btn-next" id="step4Next">View Summary →</button>
+        </div>
+      </section>
+
+      <!-- STEP 5: Summary -->
+      <section class="step-section" id="step5">
+        <div class="section-header">
+          <h2>Your Requirements Summary</h2>
+          <p class="section-sub">Review everything before submitting</p>
+        </div>
+        <div class="summary-card" id="summaryContent"></div>
+        <div class="step-nav">
+          <button class="btn-back" id="step5Back">← Edit</button>
+          <button class="btn-submit" id="submitBtn">✓ Submit Requirements</button>
+        </div>
+        <!-- Success message -->
+        <div class="success-banner hidden" id="successBanner">
+          <div class="success-icon">✅</div>
+          <h3>Requirements Submitted!</h3>
+          <p>We'll get back to you with a detailed proposal shortly.</p>
+          <button class="btn-next" onclick="resetApp()">Start New →</button>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script src="requirement-tool.js"></script>
+</body>
+</html>
