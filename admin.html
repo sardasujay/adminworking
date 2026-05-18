@@ -107,6 +107,9 @@
       <a href="#" class="nav-item" data-page="projects">
         <i class="fas fa-briefcase"></i> Projects
       </a>
+      <a href="#" class="nav-item" data-page="expenses">
+        <i class="fas fa-receipt"></i> Expenses
+      </a>
       <a href="#" class="nav-item" data-page="settings">
         <i class="fas fa-cog"></i> Settings
       </a>
@@ -396,12 +399,13 @@
               <th onclick="sortTable('managers', 3)" style="cursor:pointer;">Email <i class="fas fa-sort"></i></th>
               <th onclick="sortTable('managers', 4)" style="cursor:pointer;">Phone <i class="fas fa-sort"></i></th>
               <th onclick="sortTable('managers', 5)" style="cursor:pointer;">Customers <i class="fas fa-sort"></i></th>
+              <th>Est. Permission</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody id="managersTableBody">
             <tr>
-              <td colspan="7" class="no-data">No managers found</td>
+              <td colspan="8" class="no-data">No managers found</td>
             </tr>
           </tbody>
         </table>
@@ -427,25 +431,168 @@
       </div>
     </div>
 
+    <!-- EXPENSES PAGE (Admin only) -->
+    <div id="expensesPage" class="page">
+
+      <!-- Summary Cards -->
+      <div class="stats-grid" id="expenseStatsGrid" style="margin-bottom:24px;">
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#f44336;">
+            <i class="fas fa-receipt"></i>
+          </div>
+          <div class="stat-info">
+            <h3 id="expTotalCount">0</h3>
+            <p>Total Expenses</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#FF9800;">
+            <i class="fas fa-rupee-sign"></i>
+          </div>
+          <div class="stat-info">
+            <h3 id="expTotalAmount">₹0</h3>
+            <p>Total Spent</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#9C27B0;">
+            <i class="fas fa-users"></i>
+          </div>
+          <div class="stat-info">
+            <h3 id="expCustomersCount">0</h3>
+            <p>Customers with Expenses</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background:#2196F3;">
+            <i class="fas fa-calendar-alt"></i>
+          </div>
+          <div class="stat-info">
+            <h3 id="expThisMonth">₹0</h3>
+            <p>This Month</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action bar -->
+      <div class="page-actions">
+        <button class="btn-primary" onclick="showAddExpense()">
+          <i class="fas fa-plus"></i> Add Expense
+        </button>
+        <select id="expFilterCustomer" onchange="loadExpenses()"
+          style="background:#0a0a0a;border:1px solid #333;color:#fff;padding:10px 14px;border-radius:6px;font-size:13px;min-width:200px;">
+          <option value="">All Customers</option>
+        </select>
+        <select id="expFilterCategory" onchange="loadExpenses()"
+          style="background:#0a0a0a;border:1px solid #333;color:#fff;padding:10px 14px;border-radius:6px;font-size:13px;min-width:160px;">
+          <option value="">All Categories</option>
+          <option value="Material">Material</option>
+          <option value="Labour">Labour</option>
+          <option value="Transport">Transport</option>
+          <option value="Hardware">Hardware</option>
+          <option value="Electrical">Electrical</option>
+          <option value="Plumbing">Plumbing</option>
+          <option value="Painting">Painting</option>
+          <option value="Miscellaneous">Miscellaneous</option>
+        </select>
+        <input type="text" id="expSearch" placeholder="Search expenses…" class="search-input" oninput="loadExpenses()">
+      </div>
+
+      <!-- Expenses Table -->
+      <div class="table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Customer</th>
+              <th>Category</th>
+              <th>Description</th>
+              <th>Vendor / Supplier</th>
+              <th style="text-align:right;">Amount (₹)</th>
+              <th>Bill</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="expensesTableBody">
+            <tr><td colspan="8" class="no-data">No expenses recorded yet. Click "Add Expense" to get started.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Per-Customer Expense Summary -->
+      <div style="margin-top:36px;">
+        <h4 style="color:#c19a6b;margin-bottom:16px;font-size:16px;">
+          <i class="fas fa-users"></i> Expense Summary by Customer
+          <span style="font-size:12px;color:#555;font-weight:400;margin-left:8px;">Click a row to see full details</span>
+        </h4>
+        <div class="table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Customer</th>
+                <th>Project Name</th>
+                <th style="text-align:center;">Expense Entries</th>
+                <th style="text-align:right;">Total Expenses (₹)</th>
+                <th style="text-align:right;">Approved Revenue (₹)</th>
+                <th style="text-align:right;">Net Margin (₹)</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="expCustomerSummaryBody">
+              <tr><td colspan="7" class="no-data">No data yet</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
     <!-- SETTINGS PAGE -->
     <div id="settingsPage" class="page">
 
       <!-- Manager Export Banner (hidden for admin via configureSidebarForRole) -->
       <div id="managerExportBanner" class="content-section" style="display:none;border:1px solid #c19a6b44;background:#0d0d0d;">
-        <h3 style="color:#c19a6b;"><i class="fas fa-file-export"></i> Export My Data</h3>
+        <h3 style="color:#c19a6b;"><i class="fas fa-sync-alt"></i> Sync with Admin</h3>
         <p style="color:#888;font-size:13px;margin-bottom:16px;line-height:1.7;">
-          Export all estimates, customers, and payments you manage to a JSON file.
-          Share this file with the <strong style="color:#fff;">admin</strong> via WhatsApp / Email / Drive.
-          Admin will import it to sync your changes into the main system.
+          Two-way sync keeps you and admin on the same page:
         </p>
-        <button class="btn-primary" onclick="exportDataJSON()"
-          style="background:#c19a6b;color:#000;font-weight:700;padding:14px 28px;font-size:15px;">
-          <i class="fas fa-file-export"></i> Export My Data (JSON)
-        </button>
-        <p style="color:#555;font-size:12px;margin-top:12px;">
-          <i class="fas fa-info-circle" style="color:#666;"></i>&nbsp;
-          Only your assigned customers&#39; data is included. Admin credentials and other managers&#39; data are never exported.
-        </p>
+
+        <!-- ROW 1: Import Admin Sync (admin → manager) -->
+        <div style="background:#111;border:1px solid #1e1e1e;border-radius:8px;padding:16px;margin-bottom:14px;">
+          <h4 style="color:#c19a6b;margin:0 0 6px;font-size:14px;">
+            <i class="fas fa-download"></i> Step 1 — Import Admin Sync
+          </h4>
+          <p style="color:#666;font-size:12px;margin:0 0 12px;line-height:1.6;">
+            Admin exports one <em>Admin Sync Package</em> file and shares it with all managers.
+            Import that file here to receive admin&#39;s latest estimates, customer data,
+            pricing rates, and your <strong style="color:#fff;">estimate permission</strong>.
+          </p>
+          <label class="btn-primary"
+            style="cursor:pointer;display:inline-flex;align-items:center;gap:8px;background:#c19a6b;color:#000;font-weight:700;padding:12px 22px;font-size:14px;">
+            <i class="fas fa-file-import"></i> Import Admin Sync (JSON)
+            <input type="file" accept=".json" onchange="importAdminSync(event)" style="display:none;">
+          </label>
+        </div>
+
+        <!-- ROW 2: Export My Data (manager → admin) -->
+        <div style="background:#111;border:1px solid #1e1e1e;border-radius:8px;padding:16px;">
+          <h4 style="color:#c19a6b;margin:0 0 6px;font-size:14px;">
+            <i class="fas fa-upload"></i> Step 2 — Export My Data to Admin
+          </h4>
+          <p style="color:#666;font-size:12px;margin:0 0 12px;line-height:1.6;">
+            Export your estimates, customers, and payments.
+            Share this file with admin via WhatsApp / Email / Drive.
+            Admin imports it to sync your changes into the main system.
+          </p>
+          <button class="btn-primary" onclick="exportDataJSON()"
+            style="background:rgba(193,154,107,0.18);border:1px solid #c19a6b;color:#c19a6b;font-weight:700;padding:12px 22px;font-size:14px;">
+            <i class="fas fa-file-export"></i> Export My Data (JSON)
+          </button>
+          <p style="color:#555;font-size:12px;margin-top:10px;">
+            <i class="fas fa-info-circle" style="color:#666;"></i>&nbsp;
+            Only your assigned customers&#39; data is included. Admin credentials and other managers&#39; data are never exported.
+          </p>
+        </div>
       </div>
 
       <div class="content-section settings-admin-only">
@@ -533,6 +680,11 @@
           <button class="btn-secondary" onclick="exportFullBackup()"
             style="background:rgba(76,175,80,0.1);border:1px solid #2d6a2d;color:#4CAF50;" title="Export ALL data to JSON — can be fully restored on any device">
             <i class="fas fa-database"></i> Full Backup (JSON)
+          </button>
+          <button class="btn-secondary" onclick="exportAdminSyncPackage()"
+            style="background:rgba(193,154,107,0.12);border:1px solid #5a4020;color:#c19a6b;"
+            title="Export one JSON file containing every manager's data — share with all managers so they can import and sync">
+            <i class="fas fa-broadcast-tower"></i> Export Admin Sync Package
           </button>
           <label class="btn-secondary"
             style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;background:rgba(33,150,243,0.1);border:1px solid #1e4a6a;color:#2196F3;margin:0;"
@@ -1256,6 +1408,7 @@ function quickLogin(username, password) {
 <script src="js/customers.js"></script>
 <script src="js/managers.js"></script>
 <script src="js/projects.js"></script>
+<script src="js/expenses.js"></script>
 
 <!-- Utilities & Settings (Can depend on all above) -->
 <script src="js/settings.js"></script>
