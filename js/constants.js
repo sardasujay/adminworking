@@ -33,6 +33,14 @@ const COMBINATION_RATES = {
     'Acrylic': 1300,
     'Veneer Finish': 1300
   },
+  'BWP Grade': {
+    'Matte Finish': 1200,
+    'Gloss Finish': 1200,
+    'Textured Laminate': 1300,
+    'High Gloss': 1300,
+    'Acrylic': 1400,
+    'Veneer Finish': 1400
+  },
   'Marine Grade': {
     'Matte Finish': 1300,
     'Gloss Finish': 1300,
@@ -57,9 +65,11 @@ const COMBINATION_RATES = {
  * Unit: Rupees per square foot (₹/sq.ft)
  */
 const HARDWARE_RATES = {
+  'Basic': 30,
   'Economy': 30,
   'Standard': 70,
-  'Premium': 110
+  'Premium': 110,
+  'Luxury': 150
 };
 
 /**

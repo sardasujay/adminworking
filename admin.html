@@ -281,6 +281,19 @@
       <!-- CLOSED ESTIMATES SECTION (Approved / NA / Rejected) -->
       <div id="closedEstimatesSection" style="display:none; margin-top:35px;">
         <h4 style="color:#c19a6b; margin-bottom:12px;"><i class="fas fa-archive"></i> Closed Estimates (Approved / NA / Rejected)</h4>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:12px;">
+          <div id="closedEstFilterTabs" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+          <label style="margin-left:auto; color:#aaa; font-size:13px;">Sort by:
+            <select id="closedEstSort" onchange="setClosedEstimatesSort(this.value)" style="margin-left:6px; padding:6px 10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px;">
+              <option value="date_desc">Date (Newest first)</option>
+              <option value="date_asc">Date (Oldest first)</option>
+              <option value="amount_desc">Amount (High to Low)</option>
+              <option value="amount_asc">Amount (Low to High)</option>
+              <option value="name_asc">Customer Name (A-Z)</option>
+              <option value="name_desc">Customer Name (Z-A)</option>
+            </select>
+          </label>
+        </div>
         <div class="table-container">
           <table class="data-table">
             <thead>
@@ -318,17 +331,18 @@
               <th onclick="sortTable('customers', 1)" style="cursor:pointer;">Name <i class="fas fa-sort"></i></th>
               <th onclick="sortTable('customers', 2)" style="cursor:pointer;">Phone <i class="fas fa-sort"></i></th>
               <th onclick="sortTable('customers', 3)" style="cursor:pointer;">Project Name <i class="fas fa-sort"></i></th>
-              <th onclick="sortTable('customers', 4)" style="cursor:pointer;">Manager <i class="fas fa-sort"></i></th>
-              <th onclick="sortTable('customers', 5)" style="cursor:pointer;">Status <i class="fas fa-sort"></i></th>
-              <th>Days</th>
-              <th onclick="sortTable('customers', 6)" style="cursor:pointer;">Estimates <i class="fas fa-sort"></i></th>
-              <th onclick="sortTable('customers', 7)" style="cursor:pointer;">Approved Value <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('customers', 4)" style="cursor:pointer;">Project Status <i class="fas fa-sort"></i></th>
+              <th onclick="sortTable('customers', 5)" style="cursor:pointer;">Approved Value <i class="fas fa-sort"></i></th>
+              <th>Remaining Balance</th>
               <th>Actions</th>
+              <th onclick="sortTable('customers', 8)" style="cursor:pointer;">Manager <i class="fas fa-sort"></i></th>
+              <th>Days</th>
+              <th onclick="sortTable('customers', 10)" style="cursor:pointer;">Estimates <i class="fas fa-sort"></i></th>
             </tr>
           </thead>
           <tbody id="customersTableBody">
             <tr>
-              <td colspan="10" class="no-data">No customers found</td>
+              <td colspan="11" class="no-data">No customers found</td>
             </tr>
           </tbody>
         </table>
@@ -347,11 +361,13 @@
                 <th>Project Name</th>
                 <th>End Date</th>
                 <th>Approved Value</th>
+                <th>Remaining Balance</th>
+                <th>Project Status</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody id="completedCustomersTableBody">
-              <tr><td colspan="7" class="no-data">No completed projects</td></tr>
+              <tr><td colspan="9" class="no-data">No completed projects</td></tr>
             </tbody>
           </table>
         </div>
@@ -368,13 +384,14 @@
                 <th>Name</th>
                 <th>Phone</th>
                 <th>Project Name</th>
+                <th>Project Status</th>
+                <th>Actions</th>
                 <th>Manager</th>
                 <th>Estimates</th>
-                <th>Actions</th>
               </tr>
             </thead>
             <tbody id="rejectedCustomersTableBody">
-              <tr><td colspan="7" class="no-data">No rejected customers</td></tr>
+              <tr><td colspan="8" class="no-data">No rejected customers</td></tr>
             </tbody>
           </table>
         </div>

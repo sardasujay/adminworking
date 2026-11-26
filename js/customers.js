@@ -24,7 +24,7 @@ function loadCustomers() {
   const tbody = document.getElementById('customersTableBody');
   
   if (customers.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="10" class="no-data">No customers found</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" class="no-data">No customers found</td></tr>';
     const completedSection = document.getElementById('completedCustomersSection');
     if (completedSection) completedSection.style.display = 'none';
     return;
@@ -36,66 +36,75 @@ function loadCustomers() {
 
   customers.forEach((cust, idx) => {
     const realIdx = allCustomers.indexOf(cust);
-    const customerEstimates = estimates.filter(est =>
-      est.customerId === cust.id || est.customerEmail === cust.email || est.customerName === cust.name
-    );
+    const customerEstimates = estimates.filter(est => _estimateMatchesCustomer(est, cust));
     const estimateCount = customerEstimates.length;
-    const approvedTotal = customerEstimates
-      .filter(est => est.status === 'Approved')
-      .reduce((sum, est) => sum + parseFloat(est.approvedValue !== undefined ? est.approvedValue : est.total || 0), 0);
+    const approvedQuotes = customerEstimates.filter(est => est.status === 'Approved');
+    const openQuoteCount = customerEstimates.filter(est => !['Approved', 'Rejected', 'NA', 'Completed'].includes(est.status)).length;
+    const quoteStatus = [
+      approvedQuotes.length ? `${approvedQuotes.length} approved` : '',
+      openQuoteCount ? `${openQuoteCount} open` : ''
+    ].filter(Boolean).join(', ') || (estimateCount ? 'No open or approved quotes' : 'No quotes');
+    const projectStatus = cust.projectStatus || 'InProgress';
+    const statusLabels = { InProgress: 'In Progress', OnHold: 'On Hold' };
+    const statusColors = { Draft: '#607D8B', InProgress: '#2196F3', OnHold: '#FF9800', Approved: '#9C27B0', Started: '#00BCD4', Rejected: '#f44336', Completed: '#4CAF50' };
+    const statusDisplay = `<span style="color:${statusColors[projectStatus] || '#999'}; font-weight:600;">${statusLabels[projectStatus] || projectStatus}</span><br><small>${quoteStatus}</small>`;
+    const approvedRevisions = approvedQuotes.map(est => Number(est.revisionNumber) || 1).sort((left, right) => left - right);
+    const revisionLabels = approvedRevisions.map(revision => `Rev #${revision}`).join(', ');
+    const approvedTotal = approvedQuotes.reduce((sum, est) => sum + (parseFloat(est.approvedValue === '' ? est.total : est.approvedValue ?? est.total) || 0), 0);
+    const totalPaid = approvedQuotes.reduce((sum, est) => sum + (est.payments || []).reduce((paid, payment) => paid + (parseFloat(payment.amount) || 0), 0), 0);
+    const remainingBalance = Math.round((approvedTotal - totalPaid) * 100) / 100;
+    const balanceDisplay = approvedQuotes.length ? remainingBalance.toLocaleString('en-IN', { style: 'currency', currency: 'INR' }) : '-';
     const allFeedbacks = getFromStorage(STORAGE_KEYS.feedback);
     const unreadCount = allFeedbacks.filter(f => f.customerId === cust.id && !f.read).length;
     const isAdmin = user.role === 'admin';
 
     if (cust.projectStatus === 'Completed') {
-      completedCustomers.push({ cust, realIdx, approvedTotal });
+      completedCustomers.push({ cust, realIdx, approvedTotal, revisionLabels, statusDisplay, balanceDisplay });
     } else if (cust.projectStatus === 'Rejected') {
-      rejectedCustomers.push({ cust, realIdx, estimateCount });
+      rejectedCustomers.push({ cust, realIdx, estimateCount, statusDisplay, revisionLabels });
     } else {
-      const projectStatus = cust.projectStatus || 'InProgress';
-      const statusColorMap = { 'Draft': '#607D8B', 'InProgress': '#2196F3', 'OnHold': '#FF9800', 'Approved': '#9C27B0', 'Started': '#00BCD4', 'Rejected': '#f44336' };
-      const statusColor = statusColorMap[projectStatus] || '#999';
       const daysHtml = (() => {
         if (!cust.startedDate) return '-';
         const days = Math.floor((new Date() - new Date(cust.startedDate)) / 86400000);
         const dc = days <= 20 ? '#FFC107' : days <= 30 ? '#4CAF50' : days <= 45 ? '#FF9800' : '#F44336';
         return `<span style="color:${dc}; font-weight:700;">${days}d</span>`;
       })();
-      const hasApproved = customerEstimates.some(est => est.status === 'Approved');
       activeCustomers.push(`
       <tr>
         <td>${cust.id || idx + 1}</td>
         <td>${cust.name}</td>
         <td>${cust.phone}</td>
         <td>${cust.projectName || 'N/A'}</td>
-        <td>${cust.managerName || 'N/A'}</td>
-        <td><span style="color:${statusColor}; font-weight:600;">${projectStatus}</span></td>
-        <td>${daysHtml}</td>
-        <td>
-          <span style="color:#4CAF50; font-weight:600;">${estimateCount}</span>
-          ${estimateCount > 0 ? `<button class="action-btn" onclick="downloadCustomerEstimates(${cust.id})" style="padding:4px 8px; font-size:11px; margin-left:5px; background:#FF9800;" title="Download Estimates"><i class="fas fa-download"></i></button>` : ''}
-        </td>
+        <td>${statusDisplay}</td>
         <td>
           <span style="color:${approvedTotal > 0 ? '#4CAF50' : '#999'}; font-weight:600; font-size:14px;">
             ${approvedTotal > 0 ? '\u20b9' + approvedTotal.toLocaleString('en-IN') : '-'}
           </span>
+          ${revisionLabels ? `<br><small>${revisionLabels}</small>` : ''}
         </td>
+        <td>${balanceDisplay}</td>
         <td style="white-space:nowrap;">
           <button class="action-btn" onclick="viewCustomer(${realIdx})" title="View" style="position:relative;">
             <i class="fas fa-eye"></i>
             ${unreadCount > 0 ? `<span style="position:absolute; top:-5px; right:-5px; background:#FF4444; color:#fff; border-radius:50%; width:18px; height:18px; font-size:10px; display:flex; align-items:center; justify-content:center; font-weight:bold;">${unreadCount}</span>` : ''}
           </button>
-          ${hasApproved ? `<button class="action-btn" onclick="openCustomerPaymentTracker(${cust.id})" style="margin-left:5px;background:#4CAF50;" title="Payments &amp; Receipts"><i class="fas fa-money-bill-wave"></i></button>` : ''}
+          ${revisionLabels ? `<button class="action-btn" onclick="openCustomerPaymentTracker(${cust.id})" style="margin-left:5px;background:#4CAF50;" title="Payments &amp; Receipts"><i class="fas fa-money-bill-wave"></i></button>` : ''}
           ${isAdmin ? `
           <button class="action-btn" onclick="editCustomer(${realIdx})" style="margin-left:5px;" title="Edit"><i class="fas fa-edit"></i></button>
           <button class="action-btn" onclick="deleteCustomer(${realIdx})" style="margin-left:5px;" title="Delete"><i class="fas fa-trash"></i></button>
           ` : ''}
         </td>
+        <td>${cust.managerName || 'N/A'}</td>
+        <td>${daysHtml}</td>
+        <td>
+          <span style="color:#4CAF50; font-weight:600;">${estimateCount}</span>
+          ${estimateCount > 0 ? `<button class="action-btn" onclick="downloadCustomerEstimates(${cust.id})" style="padding:4px 8px; font-size:11px; margin-left:5px; background:#FF9800;" title="Download Estimates"><i class="fas fa-download"></i></button>` : ''}
+        </td>
       </tr>`);
     }
   });
 
-  tbody.innerHTML = activeCustomers.length > 0 ? activeCustomers.join('') : '<tr><td colspan="10" class="no-data">No active customers</td></tr>';
+  tbody.innerHTML = activeCustomers.length > 0 ? activeCustomers.join('') : '<tr><td colspan="11" class="no-data">No active customers</td></tr>';
 
   // Render completed customers section
   const completedSection = document.getElementById('completedCustomersSection');
@@ -103,9 +112,7 @@ function loadCustomers() {
   if (completedSection && completedTbody) {
     if (completedCustomers.length > 0) {
       completedSection.style.display = 'block';
-      completedTbody.innerHTML = completedCustomers.map(({ cust, realIdx, approvedTotal }, _ci) => {
-        const custEstimates = estimates.filter(est => est.customerId === cust.id || est.customerEmail === cust.email || est.customerName === cust.name);
-        const hasApproved = custEstimates.some(est => est.status === 'Approved');
+      completedTbody.innerHTML = completedCustomers.map(({ cust, realIdx, approvedTotal, revisionLabels, statusDisplay, balanceDisplay }, _ci) => {
         return `
         <tr>
           <td>${cust.id || _ci + 1}</td>
@@ -113,10 +120,13 @@ function loadCustomers() {
           <td>${cust.phone}</td>
           <td>${cust.projectName || 'N/A'}</td>
           <td style="color:#4CAF50;">${cust.endDate || '-'}</td>
-          <td style="color:#4CAF50; font-weight:600;">${approvedTotal > 0 ? '\u20b9' + approvedTotal.toLocaleString('en-IN') : '-'}</td>
+          <td style="color:#4CAF50; font-weight:600;">${approvedTotal > 0 ? '\u20b9' + approvedTotal.toLocaleString('en-IN') : '-'}${revisionLabels ? `<br><small>${revisionLabels}</small>` : ''}</td>
+          <td>${balanceDisplay}</td>
+          <td>${statusDisplay}</td>
           <td>
             <button class="action-btn" onclick="viewCustomer(${realIdx})" title="View"><i class="fas fa-eye"></i></button>
-            ${hasApproved ? `<button class="action-btn" onclick="openCustomerPaymentTracker(${cust.id})" style="margin-left:5px;background:#4CAF50;" title="Payments &amp; Receipts"><i class="fas fa-money-bill-wave"></i></button>` : ''}
+            ${revisionLabels ? `<button class="action-btn" onclick="openCustomerPaymentTracker(${cust.id})" style="margin-left:5px;background:#4CAF50;" title="Payments &amp; Receipts"><i class="fas fa-money-bill-wave"></i></button>` : ''}
+            ${user.role === 'admin' ? `<button class="action-btn" onclick="editCustomer(${realIdx})" style="margin-left:5px;" title="Edit"><i class="fas fa-edit"></i></button>` : ''}
           </td>
         </tr>`;
       }).join('');
@@ -131,18 +141,19 @@ function loadCustomers() {
   if (rejectedSection && rejectedTbody) {
     if (rejectedCustomers.length > 0) {
       rejectedSection.style.display = 'block';
-      rejectedTbody.innerHTML = rejectedCustomers.map(({ cust, realIdx, estimateCount }, _ri) => `
+      rejectedTbody.innerHTML = rejectedCustomers.map(({ cust, realIdx, estimateCount, statusDisplay, revisionLabels }, _ri) => `
         <tr>
           <td>${cust.id || _ri + 1}</td>
           <td>${cust.name}</td>
           <td>${cust.phone}</td>
           <td>${cust.projectName || 'N/A'}</td>
-          <td>${cust.managerName || 'N/A'}</td>
-          <td style="color:#aaa;">${estimateCount}</td>
+          <td>${statusDisplay}${revisionLabels ? `<br><small>${revisionLabels}</small>` : ''}</td>
           <td>
             <button class="action-btn" onclick="viewCustomer(${realIdx})" title="View"><i class="fas fa-eye"></i></button>
             ${user.role === 'admin' ? `<button class="action-btn" onclick="editCustomer(${realIdx})" style="margin-left:5px;" title="Edit"><i class="fas fa-edit"></i></button>` : ''}
           </td>
+          <td>${cust.managerName || 'N/A'}</td>
+          <td style="color:#aaa;">${estimateCount}</td>
         </tr>`).join('');
     } else {
       rejectedSection.style.display = 'none';
@@ -203,7 +214,6 @@ function showAddCustomer() {
           ${managerOptions}
         </select>
       </div>
-      <p style="color:#888; font-size:12px; margin-bottom:8px; padding:8px; background:#1a1a1a; border-radius:4px; border-left:3px solid #9C27B0;"><i class="fas fa-info-circle"></i> Login ID &amp; password are auto-generated when status is set to <strong>Approved</strong>.</p>
       <button type="submit" class="btn-primary">Save Customer</button>
     </form>
   `;
@@ -221,7 +231,7 @@ function saveCustomer(event) {
   event.preventDefault();
   
   const editId = document.getElementById('custEditId').value;
-  const email = (document.getElementById('custEmail')?.value || '').trim() || 'NA';
+  const projectStatus = document.getElementById('custProjectStatus').value || 'Draft';
   const customers = getFromStorage(STORAGE_KEYS.customers);
   const managers = getFromStorage(STORAGE_KEYS.managers);
   
@@ -238,34 +248,31 @@ function saveCustomer(event) {
       return;
     }
     
-    // Check if email already exists (excluding current customer, skip if NA)
-    if (email !== 'NA' && customers.some((c, idx) => c.email === email && idx !== index)) {
-      alert('A customer with this email already exists!');
-      return;
-    }
-
-    const newProjectStatus = document.getElementById('custProjectStatus').value;
     const prevProjectStatus = customers[index].projectStatus || 'InProgress';
     const today = new Date().toLocaleDateString('en-IN');
 
     // Auto set end date when Completed
-    const endDate = newProjectStatus === 'Completed' && prevProjectStatus !== 'Completed'
+    const endDate = projectStatus === 'Completed' && prevProjectStatus !== 'Completed'
       ? today
       : (customers[index].endDate || '');
 
     // Record startedDate when status transitions to Started
-    const startedDate = (newProjectStatus === 'Started' && prevProjectStatus !== 'Started')
-      ? new Date().toISOString()
-      : (customers[index].startedDate || '');
+    const startedDate = customers[index].startedDate || (projectStatus === 'Started' ? new Date().toISOString() : '');
 
-    // Auto-generate login credentials when status becomes Approved
     let updatedEmail = customers[index].email || 'NA';
     let updatedPassword = customers[index].password || 'NA';
-    if (newProjectStatus === 'Approved' && prevProjectStatus !== 'Approved') {
+    const createLogin = getCurrentUser()?.role === 'admin' && document.getElementById('custCreateLogin')?.checked && (updatedEmail === 'NA' || updatedPassword === 'NA');
+    if (createLogin && updatedEmail === 'NA') {
       const nameSlug = document.getElementById('custName').value.trim().toLowerCase().replace(/\s+/g, '.');
       const projSlug = (document.getElementById('custProjectName').value.trim() || customers[index].projectName || '').toLowerCase().replace(/\s+/g, '');
-      updatedEmail = nameSlug + (projSlug ? '.' + projSlug : '');
-      updatedPassword = Math.random().toString(36).slice(2, 6).toUpperCase() + Math.random().toString(36).slice(2, 6);
+      const base = nameSlug + (projSlug ? '.' + projSlug : '');
+      updatedEmail = base;
+      for (let suffix = 2; customers.some((customer, position) => position !== index && customer.email?.toLowerCase() === updatedEmail); suffix++) {
+        updatedEmail = `${base}.${suffix}`;
+      }
+    }
+    if (createLogin && updatedPassword === 'NA') {
+      updatedPassword = Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
     }
 
     // Update customer
@@ -277,7 +284,7 @@ function saveCustomer(event) {
       phone: document.getElementById('custPhone').value,
       flatNumber: document.getElementById('custFlatNumber').value.trim() || 'NA',
       projectName: document.getElementById('custProjectName').value.trim() || 'NA',
-      projectStatus: newProjectStatus,
+      projectStatus,
       startedDate,
       endDate,
       managerId: managerId,
@@ -289,7 +296,7 @@ function saveCustomer(event) {
     loadCustomers();
     loadDashboardData();
 
-    if (newProjectStatus === 'Approved' && prevProjectStatus !== 'Approved') {
+    if (createLogin) {
       alert(`Customer updated successfully!\n\nLogin Credentials Generated:\nLogin ID: ${updatedEmail}\nPassword: ${updatedPassword}\n\nPlease note these credentials for the customer.`);
     } else {
       alert('Customer updated successfully!');
@@ -304,9 +311,9 @@ function saveCustomer(event) {
       phone: document.getElementById('custPhone').value,
       flatNumber: document.getElementById('custFlatNumber').value.trim() || 'NA',
       projectName: document.getElementById('custProjectName').value.trim() || 'NA',
-      projectStatus: document.getElementById('custProjectStatus').value || 'InProgress',
-      startedDate: '',
-      endDate: '',
+      projectStatus,
+      startedDate: projectStatus === 'Started' ? new Date().toISOString() : '',
+      endDate: projectStatus === 'Completed' ? new Date().toLocaleDateString('en-IN') : '',
       managerId: managerId,
       managerName: managerName
     };
@@ -318,7 +325,7 @@ function saveCustomer(event) {
     loadCustomers();
     loadDashboardData();
 
-    alert('Customer added successfully!\n\nLogin credentials will be auto-generated when status is set to Approved.');
+    alert('Customer added successfully!');
   }
 }
 
@@ -488,13 +495,16 @@ function editCustomer(index) {
         <input type="tel" id="custPhone" value="${customer.phone}" pattern="[0-9]{10}" maxlength="10" placeholder="1234567890" title="Please enter exactly 10 digits" required>
       </div>
       <div class="form-group">
-        <label>Login ID <small style="color:#888;">(auto-generated on Approved)</small></label>
+        <label>Login ID</label>
         <input type="text" id="custEmail" value="${customer.email || 'NA'}" readonly style="width:100%; padding:12px; background:#111; border:1px solid #444; color:${customer.email && customer.email !== 'NA' ? '#4CAF50' : '#666'}; border-radius:6px; cursor:default;">
       </div>
       <div class="form-group">
-        <label>Password <small style="color:#888;">(auto-generated on Approved)</small></label>
+        <label>Password</label>
         <input type="text" id="custPassword" value="${customer.password || 'NA'}" readonly style="width:100%; padding:12px; background:#111; border:1px solid #444; color:${customer.password && customer.password !== 'NA' ? '#4CAF50' : '#666'}; border-radius:6px; cursor:default;">
       </div>
+      ${!customer.email || customer.email === 'NA' || !customer.password || customer.password === 'NA' ? `<div class="form-group">
+        <label><input type="checkbox" id="custCreateLogin"> Create customer login</label>
+      </div>` : ''}
       <div class="form-group">
         <label>Project Name</label>
         <input type="text" id="custProjectName" value="${customer.projectName || ''}" placeholder="Enter project name">

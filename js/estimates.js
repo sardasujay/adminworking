@@ -78,6 +78,8 @@ function loadEstimates() {
 
   if (activeEstimates.length === 0 && closedEstimates.length === 0) {
     tbody.innerHTML = '<tr><td colspan="6" class="no-data">No estimates found</td></tr>';
+    const _cs = document.getElementById('closedEstimatesSection');
+    if (_cs) _cs.style.display = 'none';
     return;
   }
 
@@ -114,9 +116,7 @@ function loadEstimates() {
     const isClosed = CLOSED_STATUSES.includes(est.status);
     
     // Build customer display with revision number
-    const revisionBadge = est.revisionNumber && est.revisionNumber > 1 
-      ? `<span style="background:#2196F3; color:#fff; padding:2px 6px; border-radius:4px; font-size:11px; margin-left:5px;">Rev ${est.revisionNumber}</span>` 
-      : '';
+    const revisionBadge = `<span style="background:#2196F3; color:#fff; padding:2px 6px; border-radius:4px; font-size:11px; margin-left:5px;">Rev ${Number(est.revisionNumber) || 1}</span>`;
     
     const estTotal    = parseFloat(est.total || 0);
     const appVal      = est.approvedValue !== undefined ? parseFloat(est.approvedValue) : null;
@@ -141,9 +141,12 @@ function loadEstimates() {
           <i class="fas fa-eye"></i>
         </button>
         ${canEditEst ? `
-        <button class="action-btn" onclick="editEstimate(${idx})" style="margin-left:5px;" title="Edit Products">
+        <button class="action-btn" onclick="editEstimate(${idx})" style="margin-left:5px;" title="Revise Quote">
           <i class="fas fa-edit"></i>
         </button>
+        ` : ''}
+        ${canEditEst && !['Approved', 'Completed'].includes(status) ? `
+        <button class="action-btn" onclick="approveEstimate(${idx},'${_estimatePaymentKey(est)}')" style="margin-left:5px;background:#4CAF50;" title="Approve Quote" aria-label="Approve Quote"><i class="fas fa-check"></i></button>
         ` : ''}
         ${isAdmin && status === 'Approved' ? `
         <button class="action-btn" onclick="editApprovedValue(${idx})" style="margin-left:5px;background:#FF9800;" title="Edit Approved Value">
@@ -153,6 +156,11 @@ function loadEstimates() {
         ${(isAdmin || isManager) && status === 'Approved' ? `
         <button class="action-btn" onclick="viewPaymentTrackerOnly(${idx})" style="margin-left:5px;background:#4CAF50;" title="Payments & Receipts">
           <i class="fas fa-money-bill-wave"></i>
+        </button>
+        ` : ''}
+        ${isAdmin ? `
+        <button class="action-btn" onclick="copyEstimateToCustomer(${idx})" style="margin-left:5px;background:#9C27B0;" title="Copy to another customer">
+          <i class="fas fa-copy"></i>
         </button>
         ` : ''}
         ${isAdmin ? `
@@ -175,17 +183,72 @@ function loadEstimates() {
     ? activeEstimates.map((est, i) => buildRow(est, estimates.indexOf(est))).join('')
     : '<tr><td colspan="6" class="no-data">No active estimates</td></tr>';
 
-  // Closed estimates (Approved / NA / Rejected)
+  // Closed estimates grouped in fixed order: Approved → NA → Rejected
   const closedSection = document.getElementById('closedEstimatesSection');
   const closedTbody = document.getElementById('closedEstimatesTableBody');
   if (closedSection && closedTbody) {
     if (closedEstimates.length > 0) {
       closedSection.style.display = 'block';
-      closedTbody.innerHTML = closedEstimates.map(est => buildRow(est, estimates.indexOf(est))).join('');
+      const groups = [
+        { label: 'Approved', statuses: ['Approved', 'Completed'], color: '#4CAF50' },
+        { label: 'NA',       statuses: ['NA'],                    color: '#9E9E9E' },
+        { label: 'Rejected', statuses: ['Rejected'],              color: '#f44336' }
+      ];
+      const filter = window._closedEstFilter || 'All';
+      const sortKey = window._closedEstSort || 'date_desc';
+      const sortSel = document.getElementById('closedEstSort');
+      if (sortSel) sortSel.value = sortKey;
+
+      const tabs = document.getElementById('closedEstFilterTabs');
+      if (tabs) {
+        const tabBtn = (label, count, color) => {
+          const active = filter === label;
+          return `<button onclick="setClosedEstimatesFilter('${label}')" style="padding:6px 12px; border-radius:16px; cursor:pointer; font-size:12px; font-weight:600; border:1px solid ${color}; background:${active ? color : 'transparent'}; color:${active ? '#000' : color};">${label} (${count})</button>`;
+        };
+        tabs.innerHTML = tabBtn('All', closedEstimates.length, '#c19a6b') +
+          groups.map(g => tabBtn(g.label, closedEstimates.filter(e => g.statuses.includes(e.status)).length, g.color)).join('');
+      }
+
+      const custName = est => (customers.find(c => c.id === est.customerId)?.name || est.customerName || '').toLowerCase();
+      const amount = est => est.approvedValue !== undefined ? parseFloat(est.approvedValue) || 0 : parseFloat(est.total) || 0;
+      const dateVal = est => {
+        const m = String(est.date || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); // en-IN d/m/yyyy
+        const t = m ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : Date.parse(est.date);
+        return isNaN(t) ? (Date.parse(est.lastModified) || est.id || 0) : t;
+      };
+      const comparators = {
+        date_desc:   (a, b) => dateVal(b) - dateVal(a),
+        date_asc:    (a, b) => dateVal(a) - dateVal(b),
+        amount_desc: (a, b) => amount(b) - amount(a),
+        amount_asc:  (a, b) => amount(a) - amount(b),
+        name_asc:    (a, b) => custName(a).localeCompare(custName(b)),
+        name_desc:   (a, b) => custName(b).localeCompare(custName(a))
+      };
+      const cmp = comparators[sortKey] || comparators.date_desc;
+
+      const html = groups
+        .filter(g => filter === 'All' || filter === g.label)
+        .map(g => {
+          const rows = closedEstimates.filter(e => g.statuses.includes(e.status)).sort(cmp);
+          if (rows.length === 0) return '';
+          return `<tr><td colspan="6" style="background:#111; color:${g.color}; font-weight:700; font-size:13px; padding:8px 12px; border-left:4px solid ${g.color};">${g.label} (${rows.length})</td></tr>` +
+            rows.map(est => buildRow(est, estimates.indexOf(est))).join('');
+        }).join('');
+      closedTbody.innerHTML = html || '<tr><td colspan="6" class="no-data">No closed estimates</td></tr>';
     } else {
       closedSection.style.display = 'none';
     }
   }
+}
+
+function setClosedEstimatesFilter(label) {
+  window._closedEstFilter = label;
+  loadEstimates();
+}
+
+function setClosedEstimatesSort(key) {
+  window._closedEstSort = key;
+  loadEstimates();
 }
 
 // NOTE: Constants (COMBINATION_RATES, HARDWARE_RATES) are loaded from constants.js
@@ -314,18 +377,75 @@ const WIZ_ADDONS = [
 
 // Per-room sensible material/hardware defaults
 const WIZ_ROOM_DEFAULTS = {
-  kitchen:    { plywood:'BWR (IS 303)', laminate:'Matte',    hingeGrade:'Standard', channelGrade:'Standard' },
-  master_bed: { plywood:'BWR (IS 303)', laminate:'Matte',    hingeGrade:'Standard', channelGrade:'Standard' },
-  kids_bed:   { plywood:'MR (IS 303)',  laminate:'Matte',    hingeGrade:'Basic',    channelGrade:'Basic'    },
-  guest_bed:  { plywood:'MR (IS 303)',  laminate:'Matte',    hingeGrade:'Basic',    channelGrade:'Basic'    },
-  extra_room: { plywood:'MR (IS 303)',  laminate:'Matte',    hingeGrade:'Basic',    channelGrade:'Basic'    },
-  living:     { plywood:'BWR (IS 303)', laminate:'Textured', hingeGrade:'Standard', channelGrade:'Standard' },
-  pooja:      { plywood:'BWR (IS 303)', laminate:'Matte',    hingeGrade:'Standard', channelGrade:'Standard' },
-  dining:     { plywood:'BWR (IS 303)', laminate:'Matte',    hingeGrade:'Standard', channelGrade:'Standard' },
-  utility:    { plywood:'MR (IS 303)',  laminate:'Matte',    hingeGrade:'Basic',    channelGrade:'Basic'    },
-  entrance:   { plywood:'BWR (IS 303)', laminate:'Textured', hingeGrade:'Standard', channelGrade:'Standard' },
-  balcony:    { plywood:'MR (IS 303)',  laminate:'Matte',    hingeGrade:'Basic',    channelGrade:'Basic'    },
+  kitchen:    { plywood:'BWP (IS 710)', laminate:'Gloss',    hingeGrade:'Premium',  channelGrade:'Premium' },
+  master_bed: { plywood:'MR (IS 303)', laminate:'Matte',    hingeGrade:'Premium',  channelGrade:'Premium' },
+  kids_bed:   { plywood:'MR (IS 303)', laminate:'Matte',    hingeGrade:'Premium',  channelGrade:'Premium' },
+  guest_bed:  { plywood:'MR (IS 303)', laminate:'Matte',    hingeGrade:'Premium',  channelGrade:'Premium' },
+  extra_room: { plywood:'MR (IS 303)',  laminate:'Matte',    hingeGrade:'Premium',    channelGrade:'Premium'    },
+  living:     { plywood:'MR (IS 303)', laminate:'Matte',    hingeGrade:'Premium',  channelGrade:'Premium' },
+  pooja:      { plywood:'MR (IS 303)', laminate:'Matte',    hingeGrade:'Premium',  channelGrade:'Premium' },
+  dining:     { plywood:'MR (IS 303)', laminate:'Matte',    hingeGrade:'Premium',  channelGrade:'Premium' },
+  utility:    { plywood:'MR (IS 303)', laminate:'Matte',    hingeGrade:'Premium',  channelGrade:'Premium' },
+  entrance:   { plywood:'MR (IS 303)', laminate:'Matte',    hingeGrade:'Premium',  channelGrade:'Premium' },
+  balcony:    { plywood:'MR (IS 303)', laminate:'Matte',    hingeGrade:'Premium',  channelGrade:'Premium' },
 };
+
+// Wizard chip labels <-> stored material keys. Unlisted values (e.g. 'Marine Grade', 'WPC', 'High Gloss') pass through unchanged.
+const WIZ_PLY_TO_KEY = {'MR (IS 303)':'MR Grade','BWR (IS 303)':'BWR Grade','BWP (IS 710)':'BWP Grade','HDHMR':'HDHMR'};
+const WIZ_LAM_TO_KEY = {'Matte':'Matte Finish','Gloss':'Gloss Finish','Textured':'Textured Laminate','Acrylic':'Acrylic','Veneer':'Veneer Finish'};
+const WIZ_KEY_TO_PLY = {'MR Grade':'MR (IS 303)','BWR Grade':'BWR (IS 303)','BWP Grade':'BWP (IS 710)','HDHMR':'HDHMR'};
+const WIZ_KEY_TO_LAM = {'Matte Finish':'Matte','Gloss Finish':'Gloss','Textured Laminate':'Textured','Acrylic':'Acrylic','Veneer Finish':'Veneer'};
+
+/** Auto rate (₹/sq.ft) = item override, else combination + hinge + channel add-ons. Accepts wizard labels or stored keys. */
+function _estAutoRate(plywood, laminate, hingeGrade, channelGrade, roomName, productType) {
+  const pc = (typeof getPricingConfiguration === 'function') ? getPricingConfiguration() : null;
+  const pw = WIZ_PLY_TO_KEY[plywood] || plywood;
+  const lm = WIZ_LAM_TO_KEY[laminate] || laminate;
+  const ov = (roomName && productType) ? pc?.itemOverrides?.[`${roomName}||${productType}`] : undefined;
+  if (ov !== undefined && ov > 0) {
+    return { combinationRate: ov, hardwareAddOn: 0, channelAddOn: 0, total: ov, pw, lm, isOverride: true, found: true };
+  }
+  let combinationRate = 0, found = false;
+  if (pc?.combinationRates?.[pw]?.[lm] !== undefined) { combinationRate = pc.combinationRates[pw][lm]; found = true; }
+  else if (COMBINATION_RATES?.[pw]?.[lm] !== undefined) { combinationRate = COMBINATION_RATES[pw][lm]; found = true; }
+  const hw = hingeGrade || 'Standard';
+  let hardwareAddOn = 0;
+  if (pc?.hardwareRates?.[hw] !== undefined) hardwareAddOn = pc.hardwareRates[hw];
+  else if (HARDWARE_RATES?.[hw] !== undefined) hardwareAddOn = HARDWARE_RATES[hw];
+  const channelAddOn = pc?.channelRates?.[channelGrade || 'Standard'] ?? 0;
+  return { combinationRate, hardwareAddOn, channelAddOn, total: combinationRate + hardwareAddOn + channelAddOn, pw, lm, isOverride: false, found };
+}
+
+// Product notes are stored as "Handles: X | user notes"; strip the prefix so it isn't duplicated on rebuild.
+function _wizStripHandlesNote(notes) {
+  return String(notes || '').replace(/^Handles:[^|]*(\|\s*)?/, '').trim();
+}
+
+/** Resolve the Step-4 config item (or addon) a Step-6 product was built from. */
+function _wizCfgRef(p) {
+  const ref = p && p._wizRef;
+  if (ref) {
+    const sep = ref.lastIndexOf('::');
+    const key = ref.slice(0, sep), idx = ref.slice(sep + 2);
+    if (key === 'addon') return { addon: idx };
+    const item = _wiz.roomConfig?.[key]?.items?.[parseInt(idx, 10)];
+    if (item) return { key, item };
+  }
+  if (p && p.roomName === 'General') return { addon: p.productType };
+  // Fallback for products without a ref: match by room label + productType
+  for (const key of [..._wiz.rooms, ...(_wiz.customRooms || [])]) {
+    const lbl = WIZ_ROOMS.find(r => r.key === key)?.label || key;
+    if (lbl !== p?.roomName) continue;
+    const item = _wiz.roomConfig[key]?.items.find(ci => ci.productType === p.productType);
+    if (item) return { key, item };
+  }
+  return null;
+}
+
+/** Strip wizard-only fields before persisting products. */
+function _wizProductsForSave() {
+  return estimationProducts.map(({ _wizRef, ...rest }) => rest);
+}
 
 // Room → product list mapping (used by editEstimate + editProductFromView)
 const _EDIT_ROOM_PRODUCTS = {
@@ -561,7 +681,7 @@ function _wizBuildCustOptHtml(search, showClosed) {
   const hit = c =>
     !q ||
     (c.name        || '').toLowerCase().includes(q) ||
-    (c.phone       || '').includes(q) ||
+    (String(c.phone || '')).includes(q) ||
     (c.projectName || '').toLowerCase().includes(q);
 
   const fu  = (_wiz._custFollowUp || []).filter(hit);
@@ -590,6 +710,81 @@ function _wizBuildCustOptions() {
   const prev = sel.value;
   sel.innerHTML = _wizBuildCustOptHtml(search, showClosed);
   if (prev) sel.value = prev;
+  // Auto-select when the search narrows down to exactly one customer
+  const custOpts = [...sel.options].filter(o => o.value && o.value !== 'new');
+  if (!sel.value && search.trim().length >= 3 && custOpts.length === 1) {
+    sel.value = custOpts[0].value;
+    _wizCustSelChange();
+  }
+  _wizRenderCustSuggest(search);
+}
+
+function _wizCustMatches(search) {
+  const q = (search || '').toLowerCase().trim();
+  if (q.length < 3) return [];
+  const digits = q.replace(/\D/g, '');
+  const all = [
+    ...(_wiz._custFollowUp || []).map(c => ({ c, tag: 'Follow-Up' })),
+    ...(_wiz._custActive   || []).map(c => ({ c, tag: '' })),
+    ...(_wiz._custClosed   || []).map(c => ({ c, tag: c.projectStatus || 'Closed' }))
+  ];
+  return all.filter(({ c }) =>
+    (c.name        || '').toLowerCase().includes(q) ||
+    (c.projectName || '').toLowerCase().includes(q) ||
+    (c.email       || '').toLowerCase().includes(q) ||
+    (digits.length >= 3 && String(c.phone || '').includes(digits))
+  ).sort((a, b) => {
+    // Names starting with the query rank first
+    const as = (a.c.name || '').toLowerCase().startsWith(q) ? 0 : 1;
+    const bs = (b.c.name || '').toLowerCase().startsWith(q) ? 0 : 1;
+    return as - bs || (a.c.name || '').localeCompare(b.c.name || '');
+  }).slice(0, 15);
+}
+
+function _wizRenderCustSuggest(search) {
+  const box = document.getElementById('wiz_custSuggest');
+  if (!box) return;
+  const q = (search || '').trim();
+  if (q.length < 3) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const esc = s => String(s || '').replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch]));
+  const matches = _wizCustMatches(q);
+  box.innerHTML = matches.length === 0
+    ? `<div style="padding:10px 12px;color:#888;font-size:12px;">No customers match "${esc(q)}"</div>`
+    : matches.map(({ c, tag }) => `
+      <div onmousedown="event.preventDefault();_wizPickCustSuggest('${esc(c.id)}')" style="padding:8px 12px;cursor:pointer;border-bottom:1px solid #222;font-size:12px;" onmouseover="this.style.background='#c19a6b22'" onmouseout="this.style.background='transparent'">
+        <div style="color:#fff;font-weight:600;">${esc(c.name)}${tag ? ` <span style="color:#c19a6b;font-size:10px;font-weight:400;">· ${esc(tag)}</span>` : ''}</div>
+        <div style="color:#888;font-size:11px;">${esc(c.phone || c.email || '—')}${c.projectName ? ' · ' + esc(c.projectName) : ''}</div>
+      </div>`).join('');
+  box.style.display = 'block';
+}
+
+function _wizPickCustSuggest(id) {
+  const all = [...(_wiz._custFollowUp || []), ...(_wiz._custActive || []), ...(_wiz._custClosed || [])];
+  const c = all.find(x => String(x.id) === String(id));
+  if (!c) return;
+  const isClosed = (_wiz._custClosed || []).includes(c);
+  const chk = document.getElementById('wiz_showClosed');
+  if (isClosed && chk) chk.checked = true;
+  const inp = document.getElementById('wiz_custSearch');
+  if (inp) inp.value = c.name;
+  const sel = document.getElementById('wiz_custSel');
+  if (sel) {
+    sel.innerHTML = _wizBuildCustOptHtml(c.name, isClosed || (chk && chk.checked));
+    sel.value = String(c.id);
+  }
+  const box = document.getElementById('wiz_custSuggest');
+  if (box) box.style.display = 'none';
+  _wizCustSelChange();
+}
+
+function _wizCustSearchKey(e) {
+  const box = document.getElementById('wiz_custSuggest');
+  if (e.key === 'Escape' && box) { box.style.display = 'none'; return; }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const first = _wizCustMatches(e.target.value)[0];
+    if (first) _wizPickCustSuggest(first.c.id);
+  }
 }
 
 // ── Step 1: Customer Selection ─────────────────────────────────
@@ -601,7 +796,7 @@ function _wizStep1() {
   if (user.role === 'manager') customers = customers.filter(c => c.managerId == user.managerId);
 
   const CLOSED_PROJ  = ['Completed', 'Rejected', 'NA'];
-  const followUp     = customers.filter(c => estimates.some(e => e.customerId === c.id && e.status === 'FollowUp'));
+  const followUp     = customers.filter(c => estimates.some(e => e.customerId === c.id && (e.status === 'FollowUp' || e.status === 'Follow Up')));
   const followUpIds  = new Set(followUp.map(c => c.id));
   const active       = customers.filter(c => !followUpIds.has(c.id) && !CLOSED_PROJ.includes(c.projectStatus));
   const closed       = customers.filter(c => !followUpIds.has(c.id) &&  CLOSED_PROJ.includes(c.projectStatus));
@@ -623,8 +818,10 @@ function _wizStep1() {
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
       <div style="position:relative;flex:1;">
         <i class="fas fa-search" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#555;font-size:12px;pointer-events:none;"></i>
-        <input id="wiz_custSearch" class="wiz-input" placeholder="Search by name, phone or project…"
-          style="padding-left:32px;" oninput="_wizBuildCustOptions()">
+        <input id="wiz_custSearch" class="wiz-input" placeholder="Type 3+ letters of name, phone or project…" autocomplete="off"
+          style="padding-left:32px;" oninput="_wizBuildCustOptions()" onkeydown="_wizCustSearchKey(event)"
+          onblur="setTimeout(()=>{const s=document.getElementById('wiz_custSuggest'); if(s) s.style.display='none';},200)">
+        <div id="wiz_custSuggest" style="display:none;position:absolute;left:0;right:0;top:100%;margin-top:4px;max-height:260px;overflow-y:auto;background:#141414;border:1px solid #c19a6b55;border-radius:6px;z-index:1000;box-shadow:0 6px 18px rgba(0,0,0,.6);"></div>
       </div>
       <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#888;white-space:nowrap;cursor:pointer;">
         <input type="checkbox" id="wiz_showClosed" onchange="_wizBuildCustOptions()" style="accent-color:#c19a6b;">
@@ -879,8 +1076,8 @@ function _wizStep4() {
   const label = WIZ_ROOMS.find(r=>r.key===key)?.label || key;
   const cfg   = _wiz.roomConfig[key];
 
-  const PLYWOOD_OPTS  = ['MR (IS 303)','BWR (IS 303)','BWP (IS 710)','HDHMR'];
-  const LAM_OPTS      = ['Matte','Gloss','Textured','Acrylic','Veneer'];
+  const PLYWOOD_OPTS  = ['MR (IS 303)','BWR (IS 303)','BWP (IS 710)','HDHMR','Marine Grade','WPC'];
+  const LAM_OPTS      = ['Matte','Gloss','Textured','High Gloss','Acrylic','Veneer'];
   const HINGE_GRADES  = ['Basic','Standard','Premium','Luxury'];
   const CHANNEL_GRADES= ['Basic','Standard','Premium','Luxury'];
   const HANDLE_TYPES  = ['Knobs','Pull Handles','Profile Handles','Concealed Handles','Recessed/Flush','Handle-less (Push)'];
@@ -1076,10 +1273,13 @@ function _wizSetGlobal(prop, val) {
 function _wizSetRoomMat(key, prop, val) {
   if (!_wiz.roomMaterials) _wiz.roomMaterials = {};
   if (!_wiz.roomMaterials[key]) _wiz.roomMaterials[key] = { ...(WIZ_ROOM_DEFAULTS[key] || _wiz.globalMaterials) };
+  const prev = _wiz.roomMaterials[key][prop];
   _wiz.roomMaterials[key][prop] = val;
-  if (_wiz.roomConfig[key]) {
-    _wiz.roomConfig[key].items.forEach(it => { it[prop] = val; });
-  }
+  // Only items still following the room default change; individually customised items keep their value
+  (_wiz.roomConfig[key]?.items || []).forEach(it => {
+    if (it.isAccessory || it.isManualRate) return;
+    if (!it[prop] || it[prop] === prev) it[prop] = val;
+  });
   _wizRender();
 }
 
@@ -1124,30 +1324,13 @@ function _wizUpdateItemCostDisplay(key, fullIdx) {
   const cq = parseFloat(item.customQty)  || 0;
   if (w <= 0 && h <= 0 && cr <= 0 && cq <= 0) { div.style.display = 'none'; return; }
   const area = Math.ceil(cq > 0 ? cq : (w * h) / 144);
-  const pricingConfig = (typeof getPricingConfiguration === 'function') ? getPricingConfiguration() : null;
-  const PLYWOOD_MAP = {'MR (IS 303)':'MR Grade','BWR (IS 303)':'BWR Grade','BWP (IS 710)':'BWP Grade','HDHMR':'HDHMR'};
-  const LAM_MAP     = {'Matte':'Matte Finish','Gloss':'Gloss Finish','Textured':'Textured Laminate','Acrylic':'Acrylic','Veneer':'Veneer Finish'};
   const roomLbl = WIZ_ROOMS.find(r => r.key === key)?.label || key;
   let rate = 0, isOverride = false, isCustom = false;
   if (cr > 0) {
     rate = cr; isCustom = true;
   } else {
-    const ov = pricingConfig?.itemOverrides?.[`${roomLbl}||${item.productType}`];
-    if (ov !== undefined && ov > 0) { rate = ov; isOverride = true; }
-    else {
-      const pw = PLYWOOD_MAP[item.plywood] || item.plywood;
-      const lm = LAM_MAP[item.laminate]    || item.laminate;
-      let cRate = 0, hwAdd = 0;
-      if (pricingConfig?.combinationRates?.[pw]?.[lm] !== undefined) cRate = pricingConfig.combinationRates[pw][lm];
-      else if (COMBINATION_RATES?.[pw]?.[lm] !== undefined) cRate = COMBINATION_RATES[pw][lm];
-      const hwKey = item.hingeGrade || 'Standard';
-      if (pricingConfig?.hardwareRates?.[hwKey] !== undefined) hwAdd = pricingConfig.hardwareRates[hwKey];
-      else if (HARDWARE_RATES?.[hwKey] !== undefined) hwAdd = HARDWARE_RATES[hwKey];
-      let chAdd = 0;
-      const chKey = item.channelGrade || 'Standard';
-      if (pricingConfig?.channelRates?.[chKey] !== undefined) chAdd = pricingConfig.channelRates[chKey];
-      rate = cRate + hwAdd + chAdd;
-    }
+    const r = _estAutoRate(item.plywood, item.laminate, item.hingeGrade, item.channelGrade, roomLbl, item.productType);
+    rate = r.total; isOverride = r.isOverride;
   }
   const total = area * rate;
   div.style.display = 'flex';
@@ -1203,10 +1386,11 @@ function _wizAddCustomItem(key) {
   const inp = document.getElementById(`wiz_custItem_${key}`);
   const val = (inp?.value||'').trim();
   if (!val) return;
+  const rm = (_wiz.roomMaterials || {})[key] || WIZ_ROOM_DEFAULTS[key] || _wiz.globalMaterials;
   _wiz.roomConfig[key].items.push({
     productType: val, checked: true, isAccessory: false, isManualRate: false,
-    plywood: _wiz.globalMaterials.plywood, laminate: _wiz.globalMaterials.laminate,
-    hingeGrade: _wiz.globalMaterials.hingeGrade, channelGrade: _wiz.globalMaterials.channelGrade,
+    plywood: rm.plywood, laminate: rm.laminate,
+    hingeGrade: rm.hingeGrade, channelGrade: rm.channelGrade,
     handles: [], notes: '', width:'', height:'', depth:'', manualQty:'', manualRate:'',
     customRate:'', customQty:'', expanded: false, lumpSumMode: false
   });
@@ -1344,18 +1528,13 @@ function _wizStep5Next() {
 
 // ── Build estimationProducts from wizard state ────────────────
 function _wizard_buildProducts() {
-  // Preserve ALL user-set values from existing products so Back navigation doesn't lose edits
+  // Snapshot of previous products (keyed by their config ref) for id/order preservation and rate fallback
   const existingProductData = {};
-  estimationProducts.forEach(p => {
-    existingProductData[`${p.productType}|||${p.roomName}`] = {
-      dimensions:  { ...p.dimensions },
-      customRate:  p.customRate  || 0,
-      customQty:   p.customQty   || 0,
-      manualRate:  p.manualRate  || 0,
-      manualQty:   p.manualQty   || 0,
-      materials:   { ...p.materials },
-      notes:       p.notes || '',
-      // Preserve computed values as safety fallback for restore step
+  estimationProducts.forEach((p, order) => {
+    const k = p._wizRef || `${p.productType}|||${p.roomName}`;
+    existingProductData[k] = {
+      id:          p.id,
+      order,
       ratePerSqFt: p.ratePerSqFt || 0,
       area:        p.area        || 0,
       costs:       { ...p.costs }
@@ -1364,78 +1543,50 @@ function _wizard_buildProducts() {
 
   // NOTE: We no longer sync existingProductData back into _wiz.roomConfig here.
   // _wiz.roomConfig is already kept current by:
-  //   • _buildEditItems() on editEstimate load
+  //   • editEstimate() on load
   //   • _wizItemProp() on Step-4 user input
   //   • _wizSaveSummaryItem() on Step-6 inline-edit saves
   // Doing a sync-back here would overwrite Step-4 changes the user just made.
 
   estimationProducts = [];
-  const pricingConfig = (typeof getPricingConfiguration==='function') ? getPricingConfiguration() : null;
   const allRooms = [..._wiz.rooms, ...(_wiz.customRooms||[])];
-
-  // Map wizard plywood/laminate labels to combo rate keys
-  const PLYWOOD_MAP = {'MR (IS 303)':'MR Grade','BWR (IS 303)':'BWR Grade','BWP (IS 710)':'BWP Grade','HDHMR':'HDHMR'};
-  const LAM_MAP     = {'Matte':'Matte Finish','Gloss':'Gloss Finish','Textured':'Textured Laminate','Acrylic':'Acrylic','Veneer':'Veneer Finish'};
-
-  function getRate(plywood, laminate, hingeGrade, channelGrade, roomName, productType) {
-    const pw = PLYWOOD_MAP[plywood] || plywood;
-    const lm = LAM_MAP[laminate]    || laminate;
-    // Item override takes priority over combination rate
-    if (roomName && productType) {
-      const overrideRate = pricingConfig?.itemOverrides?.[`${roomName}||${productType}`];
-      if (overrideRate !== undefined && overrideRate > 0) {
-        return { combinationRate: overrideRate, hardwareAddOn: 0, channelAddOn: 0, total: overrideRate, pw, lm, isOverride: true };
-      }
-    }
-    let combinationRate = 0;
-    if (pricingConfig?.combinationRates?.[pw]?.[lm] !== undefined) {
-      combinationRate = pricingConfig.combinationRates[pw][lm];
-    } else if (COMBINATION_RATES?.[pw]?.[lm] !== undefined) {
-      combinationRate = COMBINATION_RATES[pw][lm];
-    }
-    let hardwareAddOn = 0;
-    const hwKey = hingeGrade || 'Standard';
-    if (pricingConfig?.hardwareRates?.[hwKey] !== undefined) {
-      hardwareAddOn = pricingConfig.hardwareRates[hwKey];
-    } else if (HARDWARE_RATES?.[hwKey] !== undefined) {
-      hardwareAddOn = HARDWARE_RATES[hwKey];
-    }
-    let channelAddOn = 0;
-    const chKey = channelGrade || 'Standard';
-    if (pricingConfig?.channelRates?.[chKey] !== undefined) {
-      channelAddOn = pricingConfig.channelRates[chKey];
-    }
-    return { combinationRate, hardwareAddOn, channelAddOn, total: combinationRate + hardwareAddOn + channelAddOn, pw, lm };
-  }
+  const PLYWOOD_MAP = WIZ_PLY_TO_KEY;
+  const LAM_MAP     = WIZ_LAM_TO_KEY;
+  const getRate = _estAutoRate;
+  const nextId = ref => existingProductData[ref]?.id ?? estimationProductCounter++;
 
   const roomLabel = key => WIZ_ROOMS.find(r=>r.key===key)?.label || key;
 
   allRooms.forEach(key => {
     const cfg = _wiz.roomConfig[key];
     if (!cfg) return;
-    cfg.items.filter(it=>it.checked).forEach(it => {
+    cfg.items.forEach((it, cfgIdx) => {
+      if (!it.checked) return;
+      const ref = `${key}::${cfgIdx}`;
       const w = parseFloat(it.width)||0, h = parseFloat(it.height)||0, d = parseFloat(it.depth)||0;
-      const mq = parseFloat(it.manualQty)||0, mr = parseFloat(it.manualRate)||0;
+      const isLumpSum = !!(it.isAccessory && it.lumpSumMode);
+      const mq = isLumpSum ? 1 : (parseFloat(it.manualQty)||0), mr = parseFloat(it.manualRate)||0;
       const cr = parseFloat(it.customRate)||0, cq = parseFloat(it.customQty)||0;
-      let area=0, combinationRate=0, hardwareAddOn=0, ratePerSqFt=0, materialCost=0, total=0;
+      let area=0, combinationRate=0, hardwareAddOn=0, channelAddOn=0, ratePerSqFt=0, materialCost=0, total=0;
       if (mr > 0) {
-        // Manual rate mode (Granite/Tiles)
+        // Manual rate mode (Granite/Tiles/accessories)
         ratePerSqFt=mr; area=Math.ceil(mq||0); materialCost=area*mr; total=materialCost;
       } else if (cr > 0) {
         // Customer-specific custom rate override
-        ratePerSqFt = cr;
+        ratePerSqFt = cr; combinationRate = cr;
         area = Math.ceil(cq > 0 ? cq : (w*h)/144);
         materialCost = area * cr; total = materialCost;
       } else {
-        area = Math.ceil((w*h)/144);
+        area = Math.ceil(cq > 0 ? cq : (w*h)/144);
         const r = getRate(it.plywood, it.laminate, it.hingeGrade, it.channelGrade, roomLabel(key), it.productType);
-        combinationRate=r.combinationRate; hardwareAddOn=r.hardwareAddOn; ratePerSqFt=r.total;
+        combinationRate=r.combinationRate; hardwareAddOn=r.hardwareAddOn; channelAddOn=r.channelAddOn; ratePerSqFt=r.total;
         materialCost=area*ratePerSqFt; total=materialCost;
       }
       const handles = (it.handles||[]).join(', ');
-      const notesStr = [handles?`Handles: ${handles}`:'', it.notes].filter(Boolean).join(' | ');
+      const notesStr = [handles?`Handles: ${handles}`:'', _wizStripHandlesNote(it.notes)].filter(Boolean).join(' | ');
       estimationProducts.push({
-        id: estimationProductCounter++,
+        id: nextId(ref),
+        _wizRef: ref,
         productType: it.productType,
         roomName: roomLabel(key),
         dimensions: { width:w, height:h, depth:d },
@@ -1446,12 +1597,13 @@ function _wizard_buildProducts() {
           hardwareCompany: '',
           plywoodCompany: '',
           channelGrade: it.channelGrade,
-          handles: it.handles||[]
+          handles: [...(it.handles||[])]
         },
-        manualRate: mr, manualQty: mq, area, ratePerSqFt,
+        manualRate: mr, manualQty: mr > 0 ? mq : 0, area, ratePerSqFt,
         customRate: cr > 0 ? cr : 0,
         customQty:  cq > 0 ? cq : 0,
-        costs: { combinationRate, hardwareAddOn, materialCost, total },
+        ...(isLumpSum ? { lumpSum: true } : {}),
+        costs: { combinationRate, hardwareAddOn, channelAddOn, materialCost, total },
         notes: notesStr
       });
     });
@@ -1461,8 +1613,9 @@ function _wizard_buildProducts() {
   const allAddons = [..._wiz.addons, ...(_wiz.customAddons||[])];
   const uniqueAddons = [...new Set(allAddons)];
   uniqueAddons.forEach(addon => {
-    // Avoid duplicates if it was already added via room config
-    if (!estimationProducts.find(p=>p.productType===addon)) {
+    // A room item with the same name (e.g. Living Room 'Wall Panels') must not suppress the General add-on
+    if (!estimationProducts.find(p=>p.productType===addon && p.roomName==='General')) {
+      const ref = `addon::${addon}`;
       const d = (_wiz.addonData||{})[addon] || { type:'qtyrate', amount:'', qty:'', rate:'' };
       let mRate = 0, mQty = 0, mTotal = 0;
       if (d.type === 'lumpsum' && parseFloat(d.amount) > 0) {
@@ -1471,7 +1624,8 @@ function _wizard_buildProducts() {
         mRate = parseFloat(d.rate)||0; mQty = parseFloat(d.qty)||0; mTotal = mRate * mQty;
       }
       estimationProducts.push({
-        id: estimationProductCounter++,
+        id: nextId(ref),
+        _wizRef: ref,
         productType: addon, roomName: 'General',
         dimensions:{width:0,height:0,depth:0},
         materials:{plywood:'',laminate:'',hardware:'',hardwareCompany:'',plywoodCompany:'',handles:[]},
@@ -1484,62 +1638,27 @@ function _wizard_buildProducts() {
     }
   });
 
-  // Restore all user-set overrides (survive navigating Back from Step 6)
+  // _wiz.roomConfig / addonData are the single source of truth for user input (dims, rates, materials).
+  // Only fall back to the previous rate when the auto lookup failed (legacy/unknown material combos).
   estimationProducts.forEach(p => {
-    const saved = existingProductData[`${p.productType}|||${p.roomName}`];
+    const saved = existingProductData[p._wizRef] || existingProductData[`${p.productType}|||${p.roomName}`];
     if (!saved) return;
-    // Dimensions
-    if (saved.dimensions.width || saved.dimensions.height || saved.dimensions.depth) {
-      p.dimensions = { ...saved.dimensions };
-    }
-    // Custom rate override (set via Step 6 inline edit)
-    if (saved.customRate > 0 && p.manualRate === 0) {
-      p.customRate = saved.customRate;
-      p.customQty  = saved.customQty  || 0;
-      p.ratePerSqFt = saved.customRate;
-      const area = Math.ceil(p.customQty > 0 ? p.customQty : (p.dimensions.width * p.dimensions.height) / 144);
-      p.area = area;
-      p.costs.combinationRate = saved.customRate;
-      p.costs.hardwareAddOn = 0;
-      p.costs.materialCost = area * saved.customRate;
-      p.costs.total = p.costs.materialCost;
-    } else if (saved.manualRate > 0) {
-      // Manual rate (Granite/Tiles)
-      p.manualRate = saved.manualRate;
-      p.manualQty  = saved.manualQty || 0;
-      p.area = p.manualQty;
-      p.ratePerSqFt = saved.manualRate;
-      p.costs.materialCost = p.manualQty * saved.manualRate;
-      p.costs.total = p.costs.materialCost;
-    } else if (saved.dimensions.width || saved.dimensions.height) {
-      // Only dimensions changed
-      if (p.manualRate === 0) {
-        p.area = Math.ceil((p.dimensions.width * p.dimensions.height) / 144);
-        p.costs.materialCost = p.area * p.ratePerSqFt;
-        p.costs.total = p.costs.materialCost;
-      }
-    }
-    // ── Safety fallback ─────────────────────────────────────────────────────────
-    // If the rebuild still produced $0 but the saved estimate had a valid price,
-    // restore from the snapshot.  This covers:
-    //   • Old estimates (pre-fix) that never persisted customRate / customQty
-    //   • Products whose area was driven by customQty only (no W×H dimensions)
-    //   • Any plywood/laminate combo lookup failures
-    if (p.costs.total === 0 && saved.costs?.total > 0 && saved.ratePerSqFt > 0) {
-      // Keep current area when it was already computed from dimensions, else use saved area
+    if (p.manualRate === 0 && p.customRate === 0 && p.ratePerSqFt === 0 && saved.ratePerSqFt > 0) {
       p.area        = p.area > 0 ? p.area : (saved.area || 0);
       p.ratePerSqFt = saved.ratePerSqFt;
-      p.costs.materialCost = p.area * saved.ratePerSqFt;
-      p.costs.total        = p.costs.materialCost;
-      p.costs.combinationRate = saved.costs.combinationRate || saved.ratePerSqFt;
-      p.costs.hardwareAddOn   = saved.costs.hardwareAddOn   || 0;
-      // Re-establish customRate/customQty if the original rate was customer-specific
-      if (p.customRate === 0 && saved.customRate > 0) {
-        p.customRate = saved.customRate;
-        p.customQty  = saved.customQty || 0;
-      }
+      p.costs.combinationRate = saved.costs?.combinationRate || saved.ratePerSqFt;
+      p.costs.hardwareAddOn   = saved.costs?.hardwareAddOn   || 0;
+      p.costs.materialCost    = p.area * saved.ratePerSqFt;
+      p.costs.total           = p.costs.materialCost;
     }
   });
+
+  // Keep the order the user arranged in Step 6; new items go to the end
+  const orderOf = p => existingProductData[p._wizRef]?.order ?? Number.MAX_SAFE_INTEGER;
+  estimationProducts = estimationProducts
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => (orderOf(a.p) - orderOf(b.p)) || (a.i - b.i))
+    .map(x => x.p);
 }
 
 // ── Step 6: Summary ───────────────────────────────────────────
@@ -1568,6 +1687,8 @@ function _wizStep6() {
   const _HW_S  = ['Basic','Standard','Premium','Luxury'];
   const _CH_S  = ['Basic','Standard','Premium','Luxury'];
   const _HANDLE_S = ['Knobs','Pull Handles','Profile Handles','Concealed Handles','Recessed/Flush','Handle-less (Push)'];
+  // Include the stored value so the select never silently falls back to its first option
+  const _withCur = (list, v) => (v && !list.includes(v)) ? [...list, v] : list;
 
   const productsHTML = estimationProducts.length === 0
     ? '<p style="color:#666;font-size:13px;">No items selected. Go back to configure rooms.</p>'
@@ -1592,12 +1713,12 @@ function _wizStep6() {
             <input type="hidden" id="wzSumMQ" value=""><input type="hidden" id="wzSumMR" value="0">
             ${hasMaterials ? `
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px;">
-              <div><label class="wiz-label">Plywood</label><select id="wzSumPly" class="wiz-input">${_PLY_S.map(v=>`<option value="${v}"${p.materials.plywood===v?' selected':''}>${v}</option>`).join('')}</select></div>
-              <div><label class="wiz-label">Laminate</label><select id="wzSumLam" class="wiz-input">${_LAM_S.map(v=>`<option value="${v}"${p.materials.laminate===v?' selected':''}>${v}</option>`).join('')}</select></div>
-              <div><label class="wiz-label">Hinge Grade</label><select id="wzSumHw" class="wiz-input">${_HW_S.map(v=>`<option value="${v}"${p.materials.hardware===v?' selected':''}>${v}</option>`).join('')}</select></div>
+              <div><label class="wiz-label">Plywood</label><select id="wzSumPly" class="wiz-input">${_withCur(_PLY_S, p.materials.plywood).map(v=>`<option value="${v}"${p.materials.plywood===v?' selected':''}>${v}</option>`).join('')}</select></div>
+              <div><label class="wiz-label">Laminate</label><select id="wzSumLam" class="wiz-input">${_withCur(_LAM_S, p.materials.laminate).map(v=>`<option value="${v}"${p.materials.laminate===v?' selected':''}>${v}</option>`).join('')}</select></div>
+              <div><label class="wiz-label">Hinge Grade</label><select id="wzSumHw" class="wiz-input">${_withCur(_HW_S, p.materials.hardware || 'Standard').map(v=>`<option value="${v}"${(p.materials.hardware || 'Standard')===v?' selected':''}>${v}</option>`).join('')}</select></div>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
-              <div><label class="wiz-label">Channel Grade</label><select id="wzSumCh" class="wiz-input">${_CH_S.map(v=>`<option value="${v}"${(p.materials.channelGrade||'Standard')===v?' selected':''}>${v}</option>`).join('')}</select></div>
+              <div><label class="wiz-label">Channel Grade</label><select id="wzSumCh" class="wiz-input">${_withCur(_CH_S, p.materials.channelGrade || 'Standard').map(v=>`<option value="${v}"${(p.materials.channelGrade||'Standard')===v?' selected':''}>${v}</option>`).join('')}</select></div>
               <div><label class="wiz-label">Handle Type</label><select id="wzSumHandle" class="wiz-input"><option value="">-- No change --</option>${_HANDLE_S.map(v=>`<option value="${v}"${curHandles.includes(v)?' selected':''}>${v}</option>`).join('')}</select></div>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
@@ -1634,8 +1755,12 @@ function _wizStep6() {
           </div>
           <div style="text-align:right;margin-left:12px;">
             <p style="color:${p.costs.total>0?'#4CAF50':'#888'};font-weight:700;font-size:14px;margin:0;">${p.costs.total>0?'₹'+p.costs.total.toLocaleString('en-IN'):'TBD'}</p>
-            <button onclick="_wizEditSummaryItem(${i})" style="background:#2196F3;color:#fff;border:none;padding:4px 9px;border-radius:4px;cursor:pointer;font-size:10px;margin-top:4px;"><i class="fas fa-pencil-alt"></i> Edit</button>
-            <button onclick="_wizRemoveSummaryItem(${i})" style="background:#f44336;color:#fff;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:10px;margin-top:4px;"><i class="fas fa-trash"></i></button>
+            <div style="display:flex;gap:3px;justify-content:flex-end;margin-top:4px;">
+              <button onclick="_wizMoveProduct(${i}, -1)" ${i===0?'disabled':''} title="Move Up" style="background:${i===0?'#333':'#607D8B'};color:#fff;border:none;padding:4px 7px;border-radius:4px;cursor:${i===0?'default':'pointer'};font-size:10px;">▲</button>
+              <button onclick="_wizMoveProduct(${i}, 1)" ${i===estimationProducts.length-1?'disabled':''} title="Move Down" style="background:${i===estimationProducts.length-1?'#333':'#607D8B'};color:#fff;border:none;padding:4px 7px;border-radius:4px;cursor:${i===estimationProducts.length-1?'default':'pointer'};font-size:10px;">▼</button>
+              <button onclick="_wizEditSummaryItem(${i})" style="background:#2196F3;color:#fff;border:none;padding:4px 9px;border-radius:4px;cursor:pointer;font-size:10px;"><i class="fas fa-pencil-alt"></i> Edit</button>
+              <button onclick="_wizRemoveSummaryItem(${i})" style="background:#f44336;color:#fff;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:10px;"><i class="fas fa-trash"></i></button>
+            </div>
           </div>
         </div>`;
       }).join('');
@@ -1671,7 +1796,7 @@ function _wizStep6() {
       <div>
         <label class="wiz-label">Status</label>
         <select id="wiz_status" class="wiz-input">
-          ${['Draft','Pending','Follow Up','Approved','Rejected','NA'].map(s=>'<option value="'+s+'"'+((_wiz.savedStatus||'Draft')===s?' selected':'')+'>'+s+'</option>').join('')}
+          ${['Draft','Pending','Follow Up','Approved','Rejected','NA', ...(_wiz.savedStatus === 'Completed' ? ['Completed'] : [])].map(s=>'<option value="'+s+'"'+((_wiz.savedStatus||'Draft')===s?' selected':'')+'>'+s+'</option>').join('')}
         </select>
       </div>
       ${_wiz.isNewCustomer && user.role==='admin' ? `
@@ -1728,15 +1853,14 @@ function _wizSaveSummaryItem(idx) {
   const notesVal = document.getElementById('wzSumNotes')?.value || '';
   p.notes = notesVal;
   if (mr > 0) {
-    p.manualRate = mr; p.manualQty = mq;
+    p.manualRate = mr; p.manualQty = mq; p.ratePerSqFt = mr;
     p.costs.materialCost = mq * mr; p.costs.total = p.costs.materialCost; p.area = mq;
   } else {
     const plywood     = document.getElementById('wzSumPly')?.value    || p.materials.plywood;
     const laminate    = document.getElementById('wzSumLam')?.value    || p.materials.laminate;
-    const hardware    = document.getElementById('wzSumHw')?.value     || p.materials.hardware;
+    const hardware    = document.getElementById('wzSumHw')?.value     || p.materials.hardware || 'Standard';
     const channelGr   = document.getElementById('wzSumCh')?.value     || p.materials.channelGrade || 'Standard';
     const handleSel   = document.getElementById('wzSumHandle')?.value || '';
-    const pc = (typeof getPricingConfiguration === 'function') ? getPricingConfiguration() : null;
     if (cr > 0) {
       // Custom rate override
       const area = Math.ceil(cq > 0 ? cq : (w * h) / 144);
@@ -1747,70 +1871,56 @@ function _wizSaveSummaryItem(idx) {
       p.costs.combinationRate = cr; p.costs.hardwareAddOn = 0; p.costs.channelAddOn = 0;
       p.costs.materialCost = area * cr; p.costs.total = p.costs.materialCost;
     } else {
-      let cRate = 0, hwAdd = 0, chAdd = 0;
-      if (pc?.combinationRates?.[plywood]?.[laminate] !== undefined) cRate = pc.combinationRates[plywood][laminate];
-      else if (COMBINATION_RATES?.[plywood]?.[laminate] !== undefined) cRate = COMBINATION_RATES[plywood][laminate];
-      if (pc?.hardwareRates?.[hardware] !== undefined) hwAdd = pc.hardwareRates[hardware];
-      else if (HARDWARE_RATES?.[hardware] !== undefined) hwAdd = HARDWARE_RATES[hardware];
-      if (pc?.channelRates?.[channelGr] !== undefined) chAdd = pc.channelRates[channelGr];
-      p.ratePerSqFt = cRate + hwAdd + chAdd;
-      p.costs.combinationRate = cRate; p.costs.hardwareAddOn = hwAdd; p.costs.channelAddOn = chAdd;
+      const r = _estAutoRate(plywood, laminate, hardware, channelGr, p.roomName, p.productType);
+      let cRate = r.combinationRate;
+      // Unknown plywood/laminate combo: keep the previously saved combination rate instead of zeroing the cost
+      if (!r.found && p.costs.combinationRate > 0) cRate = p.costs.combinationRate;
+      p.ratePerSqFt = cRate + r.hardwareAddOn + r.channelAddOn;
+      p.costs.combinationRate = cRate; p.costs.hardwareAddOn = r.hardwareAddOn; p.costs.channelAddOn = r.channelAddOn;
       p.area = Math.ceil((cq > 0) ? cq : (w * h) / 144);
       p.costs.materialCost = p.area * p.ratePerSqFt;
       p.costs.total = p.costs.materialCost;
-      // Clear custom rate since auto-calculation is being used
       p.customRate = 0;
-      p.customQty  = 0;
+      p.customQty  = cq > 0 ? cq : 0;
     }
-    const newHandles = handleSel ? [handleSel] : p.materials.handles;
+    const newHandles = handleSel ? [handleSel] : (p.materials.handles || []);
     p.materials = { ...p.materials, plywood, laminate, hardware, channelGrade: channelGr, handles: newHandles };
     p.manualRate = 0; p.manualQty = 0;
   }
 
-  // ── Sync changes back into _wiz.roomConfig so Back navigation preserves them ──
-  const PLY_TO_WIZ_S = {
-    'MR Grade':'MR (IS 303)','BWR Grade':'BWR (IS 303)','BWP Grade':'BWP (IS 710)',
-    'Marine Grade':'BWP (IS 710)','HDHMR':'HDHMR','WPC':'HDHMR'
-  };
-  const LAM_TO_WIZ_S = {
-    'Matte Finish':'Matte','Gloss Finish':'Gloss','High Gloss':'Gloss',
-    'Textured Laminate':'Textured','Acrylic':'Acrylic','Veneer Finish':'Veneer'
-  };
-  const allRoomsList = [..._wiz.rooms, ...(_wiz.customRooms||[])];
-  for (const rKey of allRoomsList) {
-    const cfg = _wiz.roomConfig[rKey];
-    if (!cfg) continue;
-    const roomLbl = WIZ_ROOMS.find(r => r.key === rKey)?.label || rKey;
-    if (roomLbl !== p.roomName) continue;
-    const cfgItem = cfg.items.find(ci => ci.productType === p.productType);
-    if (!cfgItem) break;
+  // ── Sync changes back into _wiz state so Back navigation / rebuild preserves them ──
+  const ref = _wizCfgRef(p);
+  if (ref?.addon) {
+    if (!_wiz.addonData) _wiz.addonData = {};
+    const prevType = _wiz.addonData[ref.addon]?.type;
+    _wiz.addonData[ref.addon] = (prevType === 'lumpsum' && p.manualQty === 1)
+      ? { type: 'lumpsum', amount: String(p.manualRate || ''), qty: '', rate: '' }
+      : { type: 'qtyrate', amount: '', qty: String(p.manualQty || ''), rate: String(p.manualRate || '') };
+  } else if (ref?.item) {
+    const cfgItem = ref.item;
     cfgItem.width  = p.dimensions.width  || '';
     cfgItem.height = p.dimensions.height || '';
     cfgItem.depth  = p.dimensions.depth  || '';
-    cfgItem.notes  = p.notes || '';
+    cfgItem.notes  = _wizStripHandlesNote(p.notes);
     if (p.manualRate > 0) {
       cfgItem.manualRate   = String(p.manualRate);
-      cfgItem.manualQty    = String(p.manualQty || '');
-      cfgItem.isManualRate = true;
+      cfgItem.manualQty    = cfgItem.lumpSumMode ? '' : String(p.manualQty || '');
+      if (!cfgItem.isAccessory) cfgItem.isManualRate = true;
       cfgItem.customRate   = '';
       cfgItem.customQty    = '';
-    } else if (p.customRate > 0) {
-      cfgItem.customRate = String(p.customRate);
-      cfgItem.customQty  = p.customQty > 0 ? String(p.customQty) : '';
-      cfgItem.manualRate = '';
-      cfgItem.manualQty  = '';
     } else {
-      // Auto-calculated rate — sync materials only; preserve existing customRate if any
-      cfgItem.plywood      = PLY_TO_WIZ_S[p.materials.plywood]  || cfgItem.plywood;
-      cfgItem.laminate     = LAM_TO_WIZ_S[p.materials.laminate] || cfgItem.laminate;
-      cfgItem.hingeGrade   = p.materials.hardware || cfgItem.hingeGrade;
+      cfgItem.manualRate   = '';
+      cfgItem.manualQty    = '';
+      cfgItem.customRate   = p.customRate > 0 ? String(p.customRate) : '';
+      cfgItem.customQty    = p.customQty  > 0 ? String(p.customQty)  : '';
+      if (p.materials.plywood) {
+        cfgItem.plywood  = WIZ_KEY_TO_PLY[p.materials.plywood]  || p.materials.plywood;
+        cfgItem.laminate = WIZ_KEY_TO_LAM[p.materials.laminate] || p.materials.laminate;
+      }
+      cfgItem.hingeGrade   = p.materials.hardware     || cfgItem.hingeGrade;
       cfgItem.channelGrade = p.materials.channelGrade || cfgItem.channelGrade;
-      if (p.materials.handles?.length) cfgItem.handles = [...p.materials.handles];
-      // Only clear customRate if the user explicitly zeroed it out (p.customRate was 0 at save time)
-      cfgItem.customRate = '';
-      cfgItem.customQty  = '';
+      cfgItem.handles      = [...(p.materials.handles || [])];
     }
-    break;
   }
 
   _wiz._editSummaryIdx = null;
@@ -1834,13 +1944,38 @@ function _wizRemoveSummaryItem(idx) {
     _wiz.savedStatus = document.getElementById('wiz_status')?.value || _wiz.savedStatus || 'Draft';
     _wiz.savedNotes  = document.getElementById('wiz_notes')?.value  || _wiz.savedNotes  || '';
     _wiz._editSummaryIdx = null;
+    // Also drop it from wizard state, otherwise Back → Next would re-add the removed item
+    const ref = _wizCfgRef(estimationProducts[idx]);
+    if (ref?.addon) {
+      _wiz.addons = _wiz.addons.filter(x => x !== ref.addon);
+      _wiz.customAddons = (_wiz.customAddons || []).filter(x => x !== ref.addon);
+    } else if (ref?.item) {
+      ref.item.checked = false;
+    }
     estimationProducts.splice(idx, 1);
     _wizRender();
   }
 }
 
+function _wizMoveProduct(idx, dir) {
+  const newIdx = idx + dir;
+  if (newIdx < 0 || newIdx >= estimationProducts.length) return;
+  _wiz.savedStatus = document.getElementById('wiz_status')?.value || _wiz.savedStatus || 'Draft';
+  _wiz.savedNotes  = document.getElementById('wiz_notes')?.value  || _wiz.savedNotes  || '';
+  [estimationProducts[idx], estimationProducts[newIdx]] = [estimationProducts[newIdx], estimationProducts[idx]];
+  _wizRender();
+  _wizScrollToSummaryItem(newIdx);
+}
+
 // ── Save the estimate ─────────────────────────────────────────
 function _wizSave() {
+  // Auto-commit any open inline product edit before saving the estimate
+  if (_wiz._editSummaryIdx !== null) {
+    _wizSaveSummaryItem(_wiz._editSummaryIdx);
+    // _wizSaveSummaryItem updates estimationProducts, clears _editSummaryIdx, and re-renders.
+    // Continue below — _wiz state is preserved and DOM is refreshed.
+  }
+
   // Route to update flow when editing an existing estimate
   if (_wiz.isEditMode) { _wizUpdate(); return; }
 
@@ -1875,8 +2010,7 @@ function _wizSave() {
 
   const grandTotal   = estimationProducts.reduce((s,p)=>s+p.costs.total,0);
   const allEstimates = getFromStorage(STORAGE_KEYS.estimates);
-  const custEstimates= allEstimates.filter(e=>e.customerId===customerId);
-  const revisionNumber = custEstimates.length + 1;
+  const revisionNumber = _nextEstimateRevision(allEstimates, { customerId });
 
   const estimate = {
     id: Date.now(),
@@ -1888,15 +2022,18 @@ function _wizSave() {
     status,
     notes: _wiz.savedNotes,
     lastModified: new Date().toISOString(),
-    products: estimationProducts
+    roomMaterials: JSON.parse(JSON.stringify(_wiz.roomMaterials || {})),
+    products: _wizProductsForSave()
   };
 
   allEstimates.push(estimate);
   saveToStorage(STORAGE_KEYS.estimates, allEstimates);
+  _syncCustomerStatusFromEstimates(estimate, allEstimates);
 
   window._modalUnsavedChanges = false;
   closeModal();
   loadEstimates();
+  if (typeof loadCustomers === 'function') loadCustomers();
   if (typeof loadDashboardData === 'function') loadDashboardData();
 
   alert(`✅ Estimate saved!\n\nCustomer: ${customerId}\nRevision: #${revisionNumber}\nItems: ${estimationProducts.length}\nTotal: ₹${grandTotal.toLocaleString('en-IN')}\n\nNote: Items marked "TBD" need dimensions updated.`);
@@ -2543,7 +2680,7 @@ function showEstimateDecisionModal(customerId, existingEstimates) {
                 onmouseover="this.style.background='#1976D2'" 
                 onmouseout="this.style.background='#2196F3'">
           <i class="fas fa-file-alt" style="margin-right:10px;"></i>
-          Create New Estimate (Revision #${estimateCount + 1})
+          Create New Estimate (Revision #${_nextEstimateRevision(existingEstimates, { customerId })})
           <div style="font-size:12px; font-weight:400; margin-top:5px; opacity:0.9;">
             Start a fresh estimate with revision number
           </div>
@@ -2588,7 +2725,6 @@ function handleAppendEstimate(customerId) {
 }
 
 // Handle Create New Estimate with Revision
-let newEstimateRevisionNumber = null;
 
 function handleNewEstimate(customerId) {
   // Skip step 1 — customer is already known, jump straight to step 2
@@ -2672,14 +2808,7 @@ function saveEstimate(event) {
   const grandTotal = estimationProducts.reduce((sum, p) => sum + p.costs.total, 0);
   
   // Determine revision number if creating new estimate for existing customer
-  let revisionNumber = newEstimateRevisionNumber || 1;
-  
-  // If we have a revision number from the decision modal, use it; otherwise calculate it
-  if (!newEstimateRevisionNumber && customerId) {
-    const allEstimates = getFromStorage(STORAGE_KEYS.estimates);
-    const customerEstimates = allEstimates.filter(e => e.customerId === customerId);
-    revisionNumber = customerEstimates.length + 1;
-  }
+  const revisionNumber = _nextEstimateRevision(getFromStorage(STORAGE_KEYS.estimates), { customerId });
   
   const estimate = {
     id: Date.now(),
@@ -2698,9 +2827,11 @@ function saveEstimate(event) {
   const estimates = getFromStorage(STORAGE_KEYS.estimates);
   estimates.push(estimate);
   saveToStorage(STORAGE_KEYS.estimates, estimates);
+  _syncCustomerStatusFromEstimates(estimate, estimates);
   
   closeModal();
   loadEstimates();
+  if (typeof loadCustomers === 'function') loadCustomers();
   loadDashboardData();
   
   alert('? Estimate created successfully!\n\n' +
@@ -2712,7 +2843,6 @@ function saveEstimate(event) {
   estimationProducts = [];
   estimationProductCounter = 1;
   editingProductId = null; // Reset editing state
-  newEstimateRevisionNumber = null; // Reset revision tracking
 }
 
 function viewEstimate(index, scrollToPayments = false) {
@@ -2771,36 +2901,49 @@ function viewEstimate(index, scrollToPayments = false) {
     productsHTML = `
       <div style="margin-top:20px; padding-top:20px; border-top:1px solid #333;">
         <h4 style="color:#c19a6b; margin-bottom:15px;"><i class="fas fa-list"></i> Products Breakdown</h4>
-        ${estimate.products.map((p, idx) => `
-          <div style="background:#0d0d0d; padding:12px; border-radius:6px; margin-bottom:10px; border-left:4px solid #c19a6b;">
+        ${estimate.products.map((p, idx) => {
+          const isManual = p.manualRate > 0;
+          const isLumpsum = isManual && p.manualQty === 1 && (p.notes || '').startsWith('Lump sum:');
+          const editRemoveBtns = (isAdmin || (isManager && !isClosed)) && !_viewPermExpired ? `
+            <div style="display:flex; gap:5px; justify-content:flex-end; margin-top:6px;">
+              <button onclick="editProductFromView(${index}, ${p.id})" style="background:#2196F3; color:#fff; border:none; padding:6px 10px; border-radius:4px; cursor:pointer; font-size:11px;" title="Edit Product"><i class="fas fa-edit"></i> Edit</button>
+              <button onclick="removeProductFromView(${index}, ${p.id})" style="background:#f44336; color:#fff; border:none; padding:6px 10px; border-radius:4px; cursor:pointer; font-size:11px;" title="Remove Product"><i class="fas fa-trash"></i> Remove</button>
+            </div>` : '';
+          const detailsHTML = isManual ? `
+            <div style="color:#aaa; font-size:12px; line-height:1.8;">
+              ${isLumpsum
+                ? `<p style="margin:0;"><strong style="color:#888;">Type:</strong> <span style="color:#FF9800;">Lump Sum</span></p>
+                   <p style="margin:0;"><strong style="color:#888;">Amount:</strong> <span style="color:#fff; font-size:13px; font-weight:600;">₹${p.manualRate.toLocaleString('en-IN')}</span></p>`
+                : `<p style="margin:0;"><strong style="color:#888;">Quantity:</strong> <span style="color:#fff; font-size:13px; font-weight:600;">${p.manualQty} units</span></p>
+                   <p style="margin:0;"><strong style="color:#888;">Rate per unit:</strong> <span style="color:#fff; font-size:13px; font-weight:600;">₹${p.manualRate.toLocaleString('en-IN')}</span></p>
+                   <p style="margin:0;"><strong style="color:#888;">Calculation:</strong> ${p.manualQty} units × ₹${p.manualRate.toLocaleString('en-IN')}/unit = ₹${p.costs.total.toLocaleString('en-IN')}</p>`
+              }
+              ${p.notes ? `<p style="margin:0;color:#c19a6b;font-size:11px;">Notes: ${p.notes}</p>` : ''}
+            </div>` : `
+            <div style="color:#aaa; font-size:12px; line-height:1.8;">
+              <p style="margin:0;"><strong style="color:#888;">Dimensions:</strong> ${p.dimensions.width}" × ${p.dimensions.height}" × ${p.dimensions.depth}" | <strong style="color:#888;">Area:</strong> ${p.area.toFixed(2)} sq.ft</p>
+              <p style="margin:0;"><strong style="color:#888;">Plywood + Laminate:</strong> ${p.materials.plywood}${p.materials.plywoodCompany ? ' (' + p.materials.plywoodCompany + ')' : ''} + ${p.materials.laminate} = ₹${p.costs.combinationRate}/sq.ft</p>
+              <p style="margin:0;"><strong style="color:#888;">Hardware:</strong> ${p.materials.hardware}${p.materials.hardwareCompany ? ' (' + p.materials.hardwareCompany + ')' : ''} = +₹${p.costs.hardwareAddOn}/sq.ft</p>
+              <p style="margin:0;"><strong style="color:#888;">Total Rate:</strong> ₹${p.ratePerSqFt}/sq.ft × ${p.area.toFixed(2)} sq.ft = ₹${p.costs.materialCost.toLocaleString('en-IN')}</p>
+              ${p.notes ? `<p style="margin:0;color:#c19a6b;font-size:11px;">Notes: ${p.notes}</p>` : ''}
+            </div>`;
+          return `
+          <div style="background:#0d0d0d; padding:12px; border-radius:6px; margin-bottom:10px; border-left:4px solid ${isManual ? '#FF9800' : '#c19a6b'};">
             <div style="display:flex; justify-content:space-between; align-items:start;">
               <div style="flex:1;">
                 <p style="color:#c19a6b; font-weight:600; margin:0 0 8px 0; font-size:14px;">
-                  ${idx + 1}. ${p.productType} - ${p.roomName}
+                  ${idx + 1}. ${p.productType} <span style="color:#666; font-weight:400;">— ${p.roomName}</span>
+                  ${isManual ? `<span style="background:#FF980022; color:#FF9800; font-size:10px; padding:2px 6px; border-radius:3px; margin-left:6px; font-weight:500;">${isLumpsum ? 'LUMP SUM' : 'QTY × RATE'}</span>` : ''}
                 </p>
-                <div style="color:#aaa; font-size:12px; line-height:1.8;">
-                  <p style="margin:0;"><strong style="color:#888;">Dimensions:</strong> ${p.dimensions.width}" × ${p.dimensions.height}" × ${p.dimensions.depth}" | <strong style="color:#888;">Area/Qty:</strong> ${(p.manualQty && p.manualQty > 0) ? p.manualQty + ' units' : p.area.toFixed(2) + ' sq.ft'}</p>
-                  <p style="margin:0;"><strong style="color:#888;">Plywood + Laminate:</strong> ${p.materials.plywood}${p.materials.plywoodCompany ? ' (' + p.materials.plywoodCompany + ')' : ''} + ${p.materials.laminate} = ₹${p.costs.combinationRate}/sq.ft</p>
-                  <p style="margin:0;"><strong style="color:#888;">Hardware:</strong> ${p.materials.hardware}${p.materials.hardwareCompany ? ' (' + p.materials.hardwareCompany + ')' : ''} = +₹${p.costs.hardwareAddOn}/sq.ft</p>
-                  <p style="margin:0;"><strong style="color:#888;">Total Rate:</strong> ₹${p.ratePerSqFt}${(p.manualQty && p.manualQty > 0) ? '/unit × ' + p.manualQty + ' units' : '/sq.ft × ' + p.area.toFixed(2) + ' sq.ft'} = ₹${p.costs.materialCost.toLocaleString('en-IN')}</p>
-                </div>
+                ${detailsHTML}
               </div>
               <div style="text-align:right; margin-left:15px;">
-                <p style="color:#4CAF50; font-size:16px; font-weight:600; margin:0 0 8px 0;">₹${p.costs.total.toLocaleString('en-IN')}</p>
-                ${(isAdmin || (isManager && !isClosed)) && !_viewPermExpired ? `
-                <div style="display:flex; gap:5px; justify-content:flex-end;">
-                  <button onclick="editProductFromView(${index}, ${p.id})" style="background:#2196F3; color:#fff; border:none; padding:6px 10px; border-radius:4px; cursor:pointer; font-size:11px;" title="Edit Product">
-                    <i class="fas fa-edit"></i> Edit
-                  </button>
-                  <button onclick="removeProductFromView(${index}, ${p.id})" style="background:#f44336; color:#fff; border:none; padding:6px 10px; border-radius:4px; cursor:pointer; font-size:11px;" title="Remove Product">
-                    <i class="fas fa-trash"></i> Remove
-                  </button>
-                </div>
-                ` : ''}
+                <p style="color:#4CAF50; font-size:16px; font-weight:600; margin:0;">₹${p.costs.total.toLocaleString('en-IN')}</p>
+                ${editRemoveBtns}
               </div>
             </div>
-          </div>
-        `).join('')}
+          </div>`;
+        }).join('')}
         <div style="background:#1a1a1a; padding:15px; border-radius:6px; margin-top:15px; border:2px solid #c19a6b;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <span style="color:#c19a6b; font-size:16px; font-weight:600;"><i class="fas fa-receipt"></i> GRAND TOTAL:</span>
@@ -2855,48 +2998,43 @@ function viewEstimate(index, scrollToPayments = false) {
 let editEstimateIndex = null;
 
 // ── Open Payment Tracker modal for a customer directly by customerId ──
+function _estimateRoleScope(estimates, customers, user) {
+  if (user?.role === 'customer') {
+    return estimates.filter(e => user.customerId ? e.customerId === user.customerId : e.customerEmail === user.email);
+  }
+  if (user?.role === 'manager') {
+    const customerIds = customers.filter(c => c.managerId == user.managerId).map(c => c.id);
+    return estimates.filter(e => customerIds.includes(e.customerId));
+  }
+  return user?.role === 'admin' ? estimates : [];
+}
+
+function _estimateMatchesCustomer(estimate, customer) {
+  if (estimate.customerId != null) return estimate.customerId === customer.id;
+  if (estimate.customerEmail && estimate.customerEmail !== 'NA') return estimate.customerEmail === customer.email;
+  return Boolean(estimate.customerName && estimate.customerName === customer.name);
+}
+
 function openCustomerPaymentTracker(customerId) {
   const user = getCurrentUser();
-  let allEstimates = getFromStorage(STORAGE_KEYS.estimates);
-  const customers  = getFromStorage(STORAGE_KEYS.customers);
-
-  // Build same role-filtered array viewPaymentTrackerOnly uses
-  let roleFiltered = allEstimates;
-  if (user && user.role === 'customer') {
-    const cid = user.customerId || null;
-    roleFiltered = cid ? allEstimates.filter(e => e.customerId === cid) : allEstimates.filter(e => e.customerEmail === user.email);
-  } else if (user && user.role === 'manager') {
-    const mgrIds = customers.filter(c => c.managerId == user.managerId).map(c => c.id);
-    roleFiltered = allEstimates.filter(e => mgrIds.includes(e.customerId));
-  }
-
-  // Find the approved estimate for this customer (prefer Approved status)
+  const customers = getFromStorage(STORAGE_KEYS.customers);
+  const estimates = _estimateRoleScope(getFromStorage(STORAGE_KEYS.estimates), customers, user);
   const customer = customers.find(c => c.id === customerId);
-  const approvedEst = roleFiltered.find(e =>
-    (e.customerId === customerId || (customer && (e.customerEmail === customer.email || e.customerName === customer.name)))
-    && e.status === 'Approved'
-  );
-  if (!approvedEst) { alert('No approved estimate found for this customer.'); return; }
-  viewPaymentTrackerOnly(roleFiltered.indexOf(approvedEst));
+  const index = customer ? estimates.findIndex(e => _estimateMatchesCustomer(e, customer) && e.status === 'Approved') : -1;
+  if (index === -1) { alert('No approved estimate found for this customer.'); return; }
+  viewPaymentTrackerOnly(index);
 }
 
 // ── Open modal showing ONLY the Payment Tracker for an approved estimate ──
 function viewPaymentTrackerOnly(index) {
   const user = getCurrentUser();
   window._modalUnsavedChanges = false;
-  let estimates = getFromStorage(STORAGE_KEYS.estimates);
   const customers = getFromStorage(STORAGE_KEYS.customers);
-
-  if (user && user.role === 'customer') {
-    const cid = user.customerId || null;
-    estimates = cid ? estimates.filter(e => e.customerId === cid) : estimates.filter(e => e.customerEmail === user.email);
-  } else if (user && user.role === 'manager') {
-    const mgrIds = customers.filter(c => c.managerId == user.managerId).map(c => c.id);
-    estimates = estimates.filter(e => mgrIds.includes(e.customerId));
-  }
-
+  const estimates = _estimateRoleScope(getFromStorage(STORAGE_KEYS.estimates), customers, user);
   const estimate = estimates[index];
-  if (!estimate) return;
+  if (estimate?.status !== 'Approved') return;
+  const customer = customers.find(c => _estimateMatchesCustomer(estimate, c));
+  const approvedQuotes = customer ? estimates.filter(e => e.status === 'Approved' && _estimateMatchesCustomer(e, customer)) : [estimate];
 
   const isAdmin   = user && user.role === 'admin';
   const isManager = user && user.role === 'manager';
@@ -2924,7 +3062,12 @@ function viewPaymentTrackerOnly(index) {
         <button onclick="viewEstimate(${index})" style="background:#333;color:#aaa;border:1px solid #555;padding:4px 10px;border-radius:5px;cursor:pointer;font-size:11px;margin-left:6px;"><i class="fas fa-file-invoice"></i> Full Estimate</button>
       </div>
     </div>
-    ${_buildPaymentTrackerHTML(estimate, index, isAdmin, isManager)}
+    ${approvedQuotes.length > 1 ? `<label>Approved revision
+      <select aria-label="Approved revision" onchange="viewPaymentTrackerOnly(Number(this.value))">
+        ${approvedQuotes.map(quote => `<option value="${estimates.indexOf(quote)}" ${quote === estimate ? 'selected' : ''}>Rev #${Number(quote.revisionNumber) || 1}</option>`).join('')}
+      </select>
+    </label>` : ''}
+    ${_buildPaymentTrackerHTML(estimate, index, isAdmin, isManager, true)}
   `;
   document.getElementById('modal').style.display = 'block';
 }
@@ -2955,8 +3098,7 @@ function editApprovedValue(index) {
   if (newValStr === null) return;
   const newVal = parseFloat(newValStr);
   if (isNaN(newVal) || newVal < 0) { alert('Invalid amount. Please enter a positive number.'); return; }
-  const actualIdx = estimates.findIndex(e => e.id === estimate.id ||
-    (e.customerId === estimate.customerId && e.date === estimate.date && e.revisionNumber === estimate.revisionNumber));
+  const actualIdx = estimates.indexOf(estimate); // reference equality — always correct
   if (actualIdx === -1) { alert('Could not locate estimate in storage.'); return; }
   // Store as a SEPARATE approvedValue — does NOT overwrite the auto-calculated total
   estimates[actualIdx].approvedValue = newVal.toFixed(2);
@@ -2969,7 +3111,19 @@ function editApprovedValue(index) {
 }
 
 // ── Payment Tracker: build HTML section ──────────────────────────────────────
-function _buildPaymentTrackerHTML(estimate, estIndex, isAdmin, isManager) {
+function _estimatePaymentKey(estimate) {
+  return encodeURIComponent(JSON.stringify([estimate.id, estimate.customerId, estimate.revisionNumber, estimate.date, estimate.customerEmail, estimate.customerName])).replace(/'/g, '%27');
+}
+
+function _resolvePaymentQuote(estIndex, estimates, customers, user) {
+  const tracker = document.getElementById(`paymentTracker_${estIndex}`);
+  const scoped = _estimateRoleScope(estimates, customers, user);
+  const matches = scoped.filter(e => e.status === 'Approved' && _estimatePaymentKey(e) === tracker?.dataset.quoteKey);
+  const estimate = matches.length === 1 ? matches[0] : null;
+  return { estimate, index: scoped.indexOf(estimate), paymentsOnly: tracker?.dataset.paymentsOnly === 'true' };
+}
+
+function _buildPaymentTrackerHTML(estimate, estIndex, isAdmin, isManager, paymentsOnly = false) {
   const contractVal = (estimate.approvedValue !== undefined && estimate.approvedValue !== null && estimate.approvedValue !== '')
     ? parseFloat(estimate.approvedValue) : parseFloat(estimate.total);
   const payments = estimate.payments || [];
@@ -2998,7 +3152,7 @@ function _buildPaymentTrackerHTML(estimate, estIndex, isAdmin, isManager) {
       </tr>`).join('');
 
   return `
-    <div id="paymentTracker_${estIndex}" style="margin-top:28px;padding-top:22px;border-top:2px solid #c19a6b;">
+    <div id="paymentTracker_${estIndex}" data-quote-key="${_estimatePaymentKey(estimate)}" data-payments-only="${paymentsOnly}" style="margin-top:28px;padding-top:22px;border-top:2px solid #c19a6b;">
       <h4 style="color:#c19a6b;margin-bottom:14px;"><i class="fas fa-money-bill-wave"></i> PAYMENT TRACKER</h4>
       <div style="display:flex;gap:16px;margin-bottom:18px;flex-wrap:wrap;">
         <div style="background:#0a1e12;padding:12px 18px;border-radius:8px;border:1px solid #c19a6b;flex:1;min-width:130px;">
@@ -3091,6 +3245,7 @@ function _toggleAddPaymentForm(estIndex) {
 
 function _submitPaymentEntry(estIndex) {
   const user = getCurrentUser();
+  if (user?.role !== 'admin' && (user?.role !== 'manager' || (typeof checkManagerEstimatePermission === 'function' && !checkManagerEstimatePermission()))) return;
   const dateEl   = document.getElementById(`payDate_${estIndex}`);
   const amountEl = document.getElementById(`payAmount_${estIndex}`);
   const stageEl  = document.getElementById(`payStage_${estIndex}`);
@@ -3105,17 +3260,9 @@ function _submitPaymentEntry(estIndex) {
   const formattedDate = `${dy}/${mo}/${yr}`;
   let allEstimates = getFromStorage(STORAGE_KEYS.estimates);
   const customers  = getFromStorage(STORAGE_KEYS.customers);
-  let filtered = allEstimates;
-  if (user.role === 'customer') {
-    const cid = user.customerId || null;
-    filtered = cid ? allEstimates.filter(e => e.customerId === cid) : allEstimates.filter(e => e.customerEmail === user.email);
-  } else if (user.role === 'manager') {
-    const mgrIds = customers.filter(c => c.managerId == user.managerId).map(c => c.id);
-    filtered = allEstimates.filter(e => mgrIds.includes(e.customerId));
-  }
-  const estimate = filtered[estIndex];
+  const { estimate, index, paymentsOnly } = _resolvePaymentQuote(estIndex, allEstimates, customers, user);
   if (!estimate) { alert('Estimate not found.'); return; }
-  const actualIdx = allEstimates.findIndex(e => e.id === estimate.id);
+  const actualIdx = allEstimates.indexOf(estimate); // reference equality — always correct
   if (actualIdx === -1) { alert('Could not locate estimate in storage.'); return; }
   if (!allEstimates[actualIdx].payments) allEstimates[actualIdx].payments = [];
   const seqNum = allEstimates[actualIdx].payments.length + 1;
@@ -3132,7 +3279,9 @@ function _submitPaymentEntry(estIndex) {
   });
   allEstimates[actualIdx].lastModified = new Date().toISOString();
   saveToStorage(STORAGE_KEYS.estimates, allEstimates);
-  viewEstimate(estIndex);
+  if (typeof loadCustomers === 'function') loadCustomers();
+  if (paymentsOnly) viewPaymentTrackerOnly(index);
+  else viewEstimate(index, true);
 }
 
 function deletePaymentEntry(estIndex, payId) {
@@ -3141,19 +3290,16 @@ function deletePaymentEntry(estIndex, payId) {
   if (!confirm(`Delete payment ${payId}? This cannot be undone.`)) return;
   let allEstimates = getFromStorage(STORAGE_KEYS.estimates);
   const customers  = getFromStorage(STORAGE_KEYS.customers);
-  let filtered = allEstimates;
-  if (user.role === 'manager') {
-    const mgrIds = customers.filter(c => c.managerId == user.managerId).map(c => c.id);
-    filtered = allEstimates.filter(e => mgrIds.includes(e.customerId));
-  }
-  const estimate = filtered[estIndex];
+  const { estimate, index, paymentsOnly } = _resolvePaymentQuote(estIndex, allEstimates, customers, user);
   if (!estimate) { alert('Estimate not found.'); return; }
-  const actualIdx = allEstimates.findIndex(e => e.id === estimate.id);
+  const actualIdx = allEstimates.indexOf(estimate); // reference equality — always correct
   if (actualIdx === -1) return;
   allEstimates[actualIdx].payments = (allEstimates[actualIdx].payments || []).filter(p => p.id !== payId);
   allEstimates[actualIdx].lastModified = new Date().toISOString();
   saveToStorage(STORAGE_KEYS.estimates, allEstimates);
-  viewEstimate(estIndex);
+  if (typeof loadCustomers === 'function') loadCustomers();
+  if (paymentsOnly) viewPaymentTrackerOnly(index);
+  else viewEstimate(index, true);
 }
 
 function generatePaymentReceipt(estIndex, payId) {
@@ -3163,15 +3309,7 @@ function generatePaymentReceipt(estIndex, payId) {
   const user = getCurrentUser();
   let allEstimates = getFromStorage(STORAGE_KEYS.estimates);
   const customers  = getFromStorage(STORAGE_KEYS.customers);
-  let filtered = allEstimates;
-  if (user.role === 'customer') {
-    const cid = user.customerId || null;
-    filtered = cid ? allEstimates.filter(e => e.customerId === cid) : allEstimates.filter(e => e.customerEmail === user.email);
-  } else if (user.role === 'manager') {
-    const mgrIds = customers.filter(c => c.managerId == user.managerId).map(c => c.id);
-    filtered = allEstimates.filter(e => mgrIds.includes(e.customerId));
-  }
-  const estimate = filtered[estIndex];
+  const { estimate } = _resolvePaymentQuote(estIndex, allEstimates, customers, user);
   if (!estimate) { alert('Estimate not found.'); return; }
   const payment = (estimate.payments || []).find(p => p.id === payId);
   if (!payment) { alert('Payment record not found.'); return; }
@@ -3384,6 +3522,7 @@ function editEstimate(index) {
   }
 
   const estimate = estimates[index];
+  if (!estimate) { alert('Estimate not found. Please refresh the list and try again.'); return; }
   const CLOSED_STATUSES = ['Approved', 'Completed', 'NA', 'Rejected'];
   if (user.role === 'manager' && CLOSED_STATUSES.includes(estimate.status)) {
     alert('Managers cannot edit closed estimates (Approved/NA/Rejected).');
@@ -3397,8 +3536,34 @@ function editEstimate(index) {
   allEstimates.forEach(est => (est.products||[]).forEach(p => { if (p.id > maxProductId) maxProductId = p.id; }));
   estimationProductCounter = maxProductId + 1;
 
-  estimationProducts = (estimate.products || []).map(p => ({ ...p }));
+  // Deep copy so wizard edits never mutate the stored estimate before Save
+  estimationProducts = JSON.parse(JSON.stringify(estimate.products || []));
+  // Legacy estimates may contain missing/duplicate product ids — make them unique
+  const _seenIds = new Set();
+  estimationProducts.forEach(p => {
+    if (p.id == null || _seenIds.has(p.id)) p.id = estimationProductCounter++;
+    _seenIds.add(p.id);
+    p.dimensions = p.dimensions || { width: 0, height: 0, depth: 0 };
+    p.materials  = p.materials  || { plywood: '', laminate: '', hardware: '', handles: [] };
+    p.costs      = p.costs      || { combinationRate: 0, hardwareAddOn: 0, materialCost: 0, total: 0 };
+  });
   editingProductId = null;
+
+  // ── Refresh auto-priced dimension products against the current pricing config ──
+  // Manual and custom-rate products are preserved as-is; unknown material combos keep their saved rate.
+  estimationProducts.forEach(p => {
+    if (p.manualRate > 0) return;
+    if (p.customRate > 0) return;
+    if (!p.materials?.plywood || !p.materials?.laminate) return;
+    if (!(p.dimensions?.width > 0) || !(p.dimensions?.height > 0)) return;
+    const r = _estAutoRate(p.materials.plywood, p.materials.laminate, p.materials.hardware, p.materials.channelGrade, p.roomName, p.productType);
+    if (!r.found || r.total === 0) return;
+    const _cqty = p.customQty || 0;
+    const _area = Math.ceil(_cqty > 0 ? _cqty : (p.dimensions.width * p.dimensions.height) / 144);
+    p.ratePerSqFt = r.total;
+    p.area        = _area;
+    p.costs = { ...p.costs, combinationRate: r.combinationRate, hardwareAddOn: r.hardwareAddOn, channelAddOn: r.channelAddOn, materialCost: _area * r.total, total: _area * r.total };
+  });
 
   // ── Reconstruct _wiz state from saved estimate ──
   _wizReset();
@@ -3423,20 +3588,9 @@ function editEstimate(index) {
   const ROOM_LABEL_TO_KEY = {};
   WIZ_ROOMS.forEach(r => { ROOM_LABEL_TO_KEY[r.label] = r.key; });
 
-  const PLY_TO_WIZ = {
-    'MR Grade':'MR (IS 303)', 'MR (IS 303)':'MR (IS 303)',
-    'BWR Grade':'BWR (IS 303)', 'BWR (IS 303)':'BWR (IS 303)',
-    'BWP Grade':'BWP (IS 710)', 'BWP (IS 710)':'BWP (IS 710)',
-    'Marine Grade':'BWP (IS 710)',
-    'HDHMR':'HDHMR', 'WPC':'HDHMR'
-  };
-  const LAM_TO_WIZ = {
-    'Matte Finish':'Matte', 'Matte':'Matte',
-    'Gloss Finish':'Gloss', 'Gloss':'Gloss', 'High Gloss':'Gloss',
-    'Textured Laminate':'Textured', 'Textured':'Textured',
-    'Acrylic':'Acrylic',
-    'Veneer Finish':'Veneer', 'Veneer':'Veneer'
-  };
+  // Stored material keys → wizard chip labels. Unknown values pass through unchanged so they are never silently remapped.
+  const toWizPly = v => WIZ_KEY_TO_PLY[v] || v;
+  const toWizLam = v => WIZ_KEY_TO_LAM[v] || v;
 
   // Group saved products by room
   const roomGroups = {};
@@ -3448,6 +3602,7 @@ function editEstimate(index) {
 
   // General room → addons
   (roomGroups['General'] || []).forEach(p => {
+    p._wizRef = `addon::${p.productType}`;
     if (!_wiz.addons.includes(p.productType)) _wiz.addons.push(p.productType);
     // Restore addonData so navigating Back from Step 6 doesn't wipe saved rates/qty
     if (p.manualRate > 0) {
@@ -3463,93 +3618,84 @@ function editEstimate(index) {
     }
   });
 
-  // Build roomConfig for each saved room
-  function _buildEditItems(products, templateItems) {
-    const configItems = templateItems.map(tmpl => ({
-      productType: tmpl.productType,
-      checked: false,
-      isAccessory: !!tmpl.accessory,
-      isManualRate: !!tmpl.manualRate,
-      plywood: _wiz.globalMaterials.plywood,
-      laminate: _wiz.globalMaterials.laminate,
-      hingeGrade: _wiz.globalMaterials.hingeGrade,
-      channelGrade: _wiz.globalMaterials.channelGrade,
-      handles: [], notes: '',
-      width:'', height:'', depth:'',
-      manualQty:'', manualRate:'', customRate:'', customQty:''
-    }));
-    products.forEach(p => {
-      let cfg = configItems.find(ci => ci.productType === p.productType);
-      if (!cfg) {
-        cfg = {
-          productType: p.productType, checked: false,
-          isAccessory: false, isManualRate: p.manualRate > 0,
-          plywood: _wiz.globalMaterials.plywood, laminate: _wiz.globalMaterials.laminate,
-          hingeGrade: _wiz.globalMaterials.hingeGrade, channelGrade: _wiz.globalMaterials.channelGrade,
-          handles: [], notes: '',
-          width:'', height:'', depth:'',
-          manualQty:'', manualRate:'', customRate:'', customQty:''
-        };
-        configItems.push(cfg);
+  // Per-room "Default Materials": use what was saved with the estimate, else derive from the room's own items
+  const savedRoomMats = estimate.roomMaterials || {};
+  function _roomMatsFor(key, products) {
+    const base = WIZ_ROOM_DEFAULTS[key] || _wiz.globalMaterials;
+    if (savedRoomMats[key]) return { ...base, ...savedRoomMats[key] };
+    const src = products.find(p => !(p.manualRate > 0) && p.materials?.plywood);
+    if (!src) return { ...base };
+    return {
+      plywood:      toWizPly(src.materials.plywood),
+      laminate:     src.materials.laminate ? toWizLam(src.materials.laminate) : base.laminate,
+      hingeGrade:   src.materials.hardware     || base.hingeGrade,
+      channelGrade: src.materials.channelGrade || base.channelGrade
+    };
+  }
+
+  const newCfg = (productType, rm, extra) => ({
+    productType, checked: false, isAccessory: false, isManualRate: false,
+    plywood: rm.plywood, laminate: rm.laminate, hingeGrade: rm.hingeGrade, channelGrade: rm.channelGrade,
+    handles: [], notes: '', width: '', height: '', depth: '',
+    manualQty: '', manualRate: '', customRate: '', customQty: '',
+    expanded: false, lumpSumMode: false, ...extra
+  });
+
+  function _fillCfgFromProduct(cfg, p, rm) {
+    cfg.checked      = true;
+    cfg.width        = p.dimensions?.width  || '';
+    cfg.height       = p.dimensions?.height || '';
+    cfg.depth        = p.dimensions?.depth  || '';
+    cfg.plywood      = p.materials?.plywood  ? toWizPly(p.materials.plywood)  : rm.plywood;
+    cfg.laminate     = p.materials?.laminate ? toWizLam(p.materials.laminate) : rm.laminate;
+    cfg.hingeGrade   = p.materials?.hardware     || rm.hingeGrade;
+    cfg.channelGrade = p.materials?.channelGrade || rm.channelGrade;
+    cfg.handles      = [...(p.materials?.handles || [])];
+    cfg.notes        = _wizStripHandlesNote(p.notes);
+    if (p.manualRate > 0) {
+      if (!cfg.isAccessory) cfg.isManualRate = true;
+      // Accessory lump sum: saved with qty 1 (new) or qty 0 (older saves that priced it at ₹0)
+      cfg.lumpSumMode = !!(cfg.isAccessory && (p.lumpSum || !(p.manualQty > 0)));
+      if (cfg.lumpSumMode && !(p.manualQty > 0)) {
+        p.manualQty = 1; p.area = 1; p.lumpSum = true;
+        p.costs.materialCost = p.manualRate; p.costs.total = p.manualRate;
       }
-      cfg.checked      = true;
-      cfg.width        = p.dimensions?.width  || '';
-      cfg.height       = p.dimensions?.height || '';
-      cfg.depth        = p.dimensions?.depth  || '';
-      cfg.plywood      = PLY_TO_WIZ[p.materials?.plywood]  || _wiz.globalMaterials.plywood;
-      cfg.laminate     = LAM_TO_WIZ[p.materials?.laminate] || _wiz.globalMaterials.laminate;
-      cfg.hingeGrade   = p.materials?.hardware     || _wiz.globalMaterials.hingeGrade;
-      cfg.channelGrade = p.materials?.channelGrade || _wiz.globalMaterials.channelGrade;
-      cfg.handles      = p.materials?.handles || [];
-      cfg.notes        = p.notes || '';
-      if (p.manualRate > 0) {
-        cfg.isManualRate = true;
-        cfg.manualQty    = p.manualQty  || '';
-        cfg.manualRate   = p.manualRate || '';
-      }
-      // Restore custom rate/qty if they were saved
-      if (p.customRate > 0) cfg.customRate = String(p.customRate);
-      if (p.customQty  > 0) cfg.customQty  = String(p.customQty);
-    });
-    return configItems;
+      cfg.manualRate = String(p.manualRate);
+      cfg.manualQty  = cfg.lumpSumMode ? '' : String(p.manualQty || '');
+    }
+    cfg.customRate = p.customRate > 0 ? String(p.customRate) : '';
+    cfg.customQty  = p.customQty  > 0 ? String(p.customQty)  : '';
   }
 
   Object.entries(roomGroups).forEach(([roomLabel, products]) => {
     if (roomLabel === 'General') return;
     const wizKey = ROOM_LABEL_TO_KEY[roomLabel];
+    const key    = wizKey || roomLabel;
     if (wizKey) {
       if (!_wiz.rooms.includes(wizKey)) _wiz.rooms.push(wizKey);
-      const rawItems  = WIZ_ROOM_ITEMS[wizKey];
-      const tmplItems = rawItems === 'bedroom' ? WIZ_BEDROOM_ITEMS : (rawItems || []);
-      _wiz.roomConfig[wizKey] = { items: _buildEditItems(products, tmplItems) };
     } else {
       if (!_wiz.customRooms) _wiz.customRooms = [];
       if (!_wiz.customRooms.includes(roomLabel)) _wiz.customRooms.push(roomLabel);
-      _wiz.roomConfig[roomLabel] = {
-        items: products.map(p => ({
-          productType: p.productType, checked: true,
-          isAccessory: false, isManualRate: p.manualRate > 0,
-          plywood:      PLY_TO_WIZ[p.materials?.plywood]  || _wiz.globalMaterials.plywood,
-          laminate:     LAM_TO_WIZ[p.materials?.laminate] || _wiz.globalMaterials.laminate,
-          hingeGrade:   p.materials?.hardware     || _wiz.globalMaterials.hingeGrade,
-          channelGrade: p.materials?.channelGrade || _wiz.globalMaterials.channelGrade,
-          handles:      p.materials?.handles || [],
-          notes:        p.notes || '',
-          width:        p.dimensions?.width  || '',
-          height:       p.dimensions?.height || '',
-          depth:        p.dimensions?.depth  || '',
-          manualQty:    p.manualRate > 0 ? (p.manualQty  || '') : '',
-          manualRate:   p.manualRate > 0 ? (p.manualRate || '') : '',
-          customRate:   p.customRate > 0 ? String(p.customRate) : '',
-          customQty:    p.customQty  > 0 ? String(p.customQty)  : ''
-        }))
-      };
     }
+    const rm = _roomMatsFor(key, products);
+    _wiz.roomMaterials[key] = rm;
+    const rawItems  = wizKey ? WIZ_ROOM_ITEMS[wizKey] : null;
+    const tmplItems = rawItems === 'bedroom' ? WIZ_BEDROOM_ITEMS : (rawItems || []);
+    const items = tmplItems.map(t => newCfg(t.productType, rm, { isAccessory: !!t.accessory, isManualRate: !!t.manualRate }));
+    products.forEach(p => {
+      // Duplicate product types in one room each get their own config slot instead of overwriting each other
+      let cfg = items.find(ci => ci.productType === p.productType && !ci.checked);
+      if (!cfg) { cfg = newCfg(p.productType, rm, { isManualRate: p.manualRate > 0 }); items.push(cfg); }
+      _fillCfgFromProduct(cfg, p, rm);
+      p._wizRef = `${key}::${items.indexOf(cfg)}`;
+    });
+    _wiz.roomConfig[key] = { items };
   });
 
   // Open wizard at summary — user can navigate Back to change rooms/materials
   _wiz.step = 6;
   _wiz._editSummaryIdx = null;
+  _wiz.originalQuoteContent = JSON.stringify(_wizQuoteContent());
   _wizRender();
 }
 
@@ -3558,35 +3704,35 @@ function editEstimate(index) {
 //  • At least one Approved → customer stays at their current status (handled by Approved path)
 //  • ALL estimates are Rejected → mark customer as Rejected
 //  • ANY estimate is Approved, None Rejected (all NA/Draft/…) → no change here (Approved path above handles it)
-function _syncCustomerStatusFromEstimates(custId, allEstimatesList) {
-  if (!custId) return;
-  const custEstimates = allEstimatesList.filter(e => e.customerId === custId);
-  if (custEstimates.length === 0) return;
-  const hasApproved = custEstimates.some(e => e.status === 'Approved');
-  const hasRejected = custEstimates.some(e => e.status === 'Rejected');
-  const custList = getFromStorage(STORAGE_KEYS.customers);
-  const ci = custList.findIndex(c => c.id === custId);
-  if (ci === -1) return;
-  let changed = false;
-  if (hasRejected && !hasApproved) {
-    // Any estimate rejected and no approved one → mark customer rejected
-    custList[ci].projectStatus = 'Rejected';
-    changed = true;
-  } else if (hasApproved && custList[ci].projectStatus === 'Rejected') {
-    // Has an approved estimate — restore from rejected
-    custList[ci].projectStatus = 'InProgress';
-    changed = true;
-  }
-  if (changed) saveToStorage(STORAGE_KEYS.customers, custList);
+function _syncCustomerStatusFromEstimates(quote, estimates) {
+  if (quote.status !== 'Approved') return;
+  const customers = getFromStorage(STORAGE_KEYS.customers);
+  const customer = customers.find(candidate => _estimateMatchesCustomer(quote, candidate));
+  if (!customer || customer.startedDate || customer.endDate) return;
+  if (!['Draft', 'Rejected', 'InProgress'].includes(customer.projectStatus || 'Draft')) return;
+  if (estimates.some(other => other !== quote && other.status === 'Approved' && _estimateMatchesCustomer(other, customer))) return;
+  customer.projectStatus = 'Approved';
+  saveToStorage(STORAGE_KEYS.customers, customers);
 }
 
 // ── Update existing estimate (called from _wizSave when isEditMode) ──
+function _wizQuoteContent() {
+  return {
+    notes: (_wiz.savedNotes || '').trim(),
+    products: _wizProductsForSave(),
+    roomMaterials: _wiz.roomMaterials || {},
+    property: _wiz.property === 'Custom' ? (_wiz.customPropertyText || 'Custom') : _wiz.property
+  };
+}
+
 function _wizUpdate() {
   const user = getCurrentUser();
   _wiz.savedNotes = (document.getElementById('wiz_notes')?.value  || '').trim();
   const status    =  document.getElementById('wiz_status')?.value || 'Draft';
 
-  if (estimationProducts.length === 0) { alert('Please add at least one product to the estimate.'); return; }
+  const content = _wizQuoteContent();
+  const contentChanged = JSON.stringify(content) !== _wiz.originalQuoteContent;
+  if (contentChanged && estimationProducts.length === 0) { alert('Please add at least one product to the estimate.'); return; }
 
   let allEstimates = getFromStorage(STORAGE_KEYS.estimates);
   const customers  = getFromStorage(STORAGE_KEYS.customers);
@@ -3596,55 +3742,109 @@ function _wizUpdate() {
     const mgrIds = customers.filter(c => c.managerId == user.managerId).map(c => c.id);
     filteredEstimates = allEstimates.filter(e => mgrIds.includes(e.customerId));
   }
-  const estimate = filteredEstimates[_wiz.editEstimateIndex];
-  if (!estimate) { alert('Estimate not found.'); return; }
-
-  const actualIdx = allEstimates.findIndex(e =>
-    e.id === estimate.id ||
-    (e.customerId === estimate.customerId && e.date === estimate.date && e.revisionNumber === estimate.revisionNumber)
-  );
+  // Locate by id first (index can shift if the list changed while the wizard was open)
+  let actualIdx = (_wiz.editEstimateId != null) ? allEstimates.findIndex(e => e.id === _wiz.editEstimateId) : -1;
+  if (actualIdx === -1) {
+    const byIndex = filteredEstimates[_wiz.editEstimateIndex];
+    actualIdx = byIndex ? allEstimates.indexOf(byIndex) : -1;
+  }
   if (actualIdx === -1) { alert('Could not locate estimate in storage.'); return; }
 
-  const grandTotal = estimationProducts.reduce((s, p) => s + p.costs.total, 0);
-
-  allEstimates[actualIdx].total        = grandTotal.toFixed(2);
-  allEstimates[actualIdx].status       = status;
-  allEstimates[actualIdx].notes        = _wiz.savedNotes;
-  allEstimates[actualIdx].products     = estimationProducts;
-  allEstimates[actualIdx].property     = _wiz.property === 'Custom' ? (_wiz.customPropertyText || 'Custom') : _wiz.property;
-  allEstimates[actualIdx].lastModified = new Date().toISOString();
-
-  const custId = allEstimates[actualIdx].customerId;
-  if (status === 'Approved') {
-    const today  = new Date().toLocaleDateString('en-IN');
-    allEstimates.forEach((est, i) => {
-      if (i !== actualIdx && est.customerId === custId && est.status !== 'Approved') {
-        allEstimates[i].status = 'NA';
-      }
+  const source = allEstimates[actualIdx];
+  const statusChanged = status !== (source.status || 'Draft');
+  let savedQuote = source;
+  let createdRevision = false;
+  if (contentChanged) {
+    const grandTotal = estimationProducts.reduce((sum, product) => sum + (product.costs?.total || 0), 0);
+    savedQuote = _appendEstimateRevision(allEstimates, source, {
+      ...content,
+      total: grandTotal.toFixed(2),
+      status
     });
-    const custList = getFromStorage(STORAGE_KEYS.customers);
-    const ci = custList.findIndex(c => c.id === custId);
-    if (ci !== -1) {
-      if (!custList[ci].startDate)     custList[ci].startDate     = today;
-      if (!custList[ci].projectStatus || custList[ci].projectStatus === 'Rejected') custList[ci].projectStatus = 'InProgress';
-      saveToStorage(STORAGE_KEYS.customers, custList);
-    }
+    if (!savedQuote) return;
+    createdRevision = savedQuote !== source;
+  } else if (statusChanged) {
+    source.status = status;
+    source.lastModified = new Date().toISOString();
   }
-  saveToStorage(STORAGE_KEYS.estimates, allEstimates);
-  _syncCustomerStatusFromEstimates(custId, allEstimates);
+  if (contentChanged || statusChanged) {
+    saveToStorage(STORAGE_KEYS.estimates, allEstimates);
+    _syncCustomerStatusFromEstimates(savedQuote, allEstimates);
+  }
 
   window._modalUnsavedChanges = false;
   closeModal();
   loadEstimates();
+  if (typeof loadCustomers === 'function') loadCustomers();
   if (typeof loadDashboardData === 'function') loadDashboardData();
 
-  alert(`✅ Estimate updated!\n\nItems: ${estimationProducts.length}\nTotal: ₹${grandTotal.toLocaleString('en-IN')}`);
+  if (contentChanged) alert(`Estimate revision #${savedQuote.revisionNumber || 1} ${createdRevision ? 'created' : 'updated'}.`);
+  else if (statusChanged) alert(`Status updated for revision #${source.revisionNumber || 1}.`);
 
   estimationProducts = [];
   estimationProductCounter = 1;
   editingProductId = null;
   editEstimateIndex = null;
   _wizReset();
+}
+
+function _nextEstimateRevision(estimates, quote) {
+  const customer = quote.customerId != null
+    ? getFromStorage(STORAGE_KEYS.customers).find(candidate => String(candidate.id) === String(quote.customerId))
+    : null;
+  return estimates.reduce((highest, estimate) => {
+    const sameCustomer = quote.customerId != null
+      ? (estimate.customerId != null
+        ? String(estimate.customerId) === String(quote.customerId)
+        : customer && _estimateMatchesCustomer(estimate, customer))
+      : quote.customerEmail && estimate.customerId == null && estimate.customerEmail === quote.customerEmail;
+    return sameCustomer ? Math.max(highest, Number(estimate.revisionNumber) || 1) : highest;
+  }, Number(quote.revisionNumber) || 0) + 1;
+}
+
+function _appendEstimateRevision(estimates, estimate, changes) {
+  const now = new Date();
+  const localDate = now.toLocaleDateString('en-IN');
+  const dateParts = String(estimate.date || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const isoParts = String(estimate.date || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const quoteDate = dateParts ? `${Number(dateParts[1])}/${Number(dateParts[2])}/${dateParts[3]}`
+    : isoParts ? `${Number(isoParts[3])}/${Number(isoParts[2])}/${isoParts[1]}` : '';
+  if (quoteDate === localDate) {
+    if (estimate.status === 'Approved' && !confirm('Update this approved quote? Its approved value and recorded payments will remain unchanged.')) return null;
+    Object.assign(estimate, changes, { lastModified: now.toISOString() });
+    return estimate;
+  }
+  const { payments, approvedValue, ...source } = estimate;
+  const revised = {
+    ...source,
+    ...changes,
+    status: changes.status === 'Approved' && estimate.status === 'Approved' ? 'Draft' : (changes.status || 'Draft'),
+    id: now.getTime(),
+    revisionNumber: _nextEstimateRevision(estimates, estimate),
+    date: localDate,
+    lastModified: now.toISOString()
+  };
+  estimates.push(revised);
+  return revised;
+}
+
+function approveEstimate(index, quoteKey) {
+  const user = getCurrentUser();
+  const isManager = user?.role === 'manager';
+  if (user?.role !== 'admin' && (!isManager || (typeof checkManagerEstimatePermission === 'function' && !checkManagerEstimatePermission()))) return;
+  const estimates = getFromStorage(STORAGE_KEYS.estimates);
+  const scoped = _estimateRoleScope(estimates, getFromStorage(STORAGE_KEYS.customers), user);
+  const estimate = scoped[index];
+  if (!estimate || _estimatePaymentKey(estimate) !== quoteKey || ['Approved', 'Completed'].includes(estimate.status)) return;
+  if (isManager && ['NA', 'Rejected'].includes(estimate.status)) return;
+  if (!confirm(`Approve quote revision #${Number(estimate.revisionNumber) || 1}?`)) return;
+  estimate.status = 'Approved';
+  estimate.lastModified = new Date().toISOString();
+  saveToStorage(STORAGE_KEYS.estimates, estimates);
+  _syncCustomerStatusFromEstimates(estimate, estimates);
+  loadEstimates();
+  if (typeof loadCustomers === 'function') loadCustomers();
+  if (typeof loadDashboardData === 'function') loadDashboardData();
 }
 
 function updateEstimate(event, index) {
@@ -3693,37 +3893,20 @@ function updateEstimate(event, index) {
   // Calculate total from products
   const grandTotal = estimationProducts.reduce((sum, p) => sum + p.costs.total, 0);
   
-  estimates[actualIndex].total = grandTotal.toFixed(2);
-  estimates[actualIndex].status = document.getElementById('editEstStatus').value;
-  estimates[actualIndex].notes = document.getElementById('editEstNotes').value || '';
-  estimates[actualIndex].products = estimationProducts; // Update products array
-  estimates[actualIndex].lastModified = new Date().toISOString();
-
-  const newStatus = estimates[actualIndex].status;
-  const thisCustomerId = estimates[actualIndex].customerId;
-
-  // If approved: auto-reject all other revisions for same customer + set customer startDate
-  if (newStatus === 'Approved' && thisCustomerId) {
-    const today = new Date().toLocaleDateString('en-IN');
-    estimates.forEach((est, i) => {
-      if (i !== actualIndex && est.customerId === thisCustomerId && est.status !== 'Approved') {
-        estimates[i].status = 'NA';
-      }
-    });
-    const custArrForApproved = getFromStorage(STORAGE_KEYS.customers);
-    const custIdx = custArrForApproved.findIndex(c => c.id === thisCustomerId);
-    if (custIdx !== -1) {
-      if (!custArrForApproved[custIdx].startDate) custArrForApproved[custIdx].startDate = today;
-      if (!custArrForApproved[custIdx].projectStatus || custArrForApproved[custIdx].projectStatus === 'Rejected') custArrForApproved[custIdx].projectStatus = 'InProgress';
-      saveToStorage(STORAGE_KEYS.customers, custArrForApproved);
-    }
-  }
+  const revised = _appendEstimateRevision(estimates, estimates[actualIndex], {
+    total: grandTotal.toFixed(2),
+    status: document.getElementById('editEstStatus').value,
+    notes: document.getElementById('editEstNotes').value || '',
+    products: estimationProducts
+  });
+  if (!revised) return;
 
   saveToStorage(STORAGE_KEYS.estimates, estimates);
-  _syncCustomerStatusFromEstimates(thisCustomerId, estimates);
+  _syncCustomerStatusFromEstimates(revised, estimates);
   
   closeModal();
   loadEstimates();
+  if (typeof loadCustomers === 'function') loadCustomers();
   loadDashboardData();
   
   alert('? Estimate updated successfully!\n\n' +
@@ -3736,6 +3919,128 @@ function updateEstimate(event, index) {
   estimationProductCounter = 1;
   editEstimateIndex = null;
   editingProductId = null; // Reset editing state
+}
+
+// ── Copy Estimate to Another Customer ──────────────────────────
+let _copySrcIdx = null;
+
+function copyEstimateToCustomer(estIdx) {
+  const user = getCurrentUser();
+  if (!user || user.role !== 'admin') return;
+  const allEstimates = getFromStorage(STORAGE_KEYS.estimates);
+  const allCustomers = getFromStorage(STORAGE_KEYS.customers);
+  const src = allEstimates[estIdx];
+  if (!src) return;
+  _copySrcIdx = estIdx;
+
+  const srcCust   = allCustomers.find(c => c.id === src.customerId);
+  const srcName   = srcCust ? srcCust.name : (src.customerName || 'Unknown');
+  const itemCount = (src.products || []).length;
+  const total     = parseFloat(src.total || 0).toLocaleString('en-IN');
+
+  // All customers except the source
+  const targets   = allCustomers.filter(c => c.name && c.id !== src.customerId);
+  const ACT_ST    = ['Approved', 'InProgress', 'Started'];
+  const active    = targets.filter(c =>  ACT_ST.includes(c.projectStatus));
+  const others    = targets.filter(c => !ACT_ST.includes(c.projectStatus) && c.projectStatus !== 'Completed');
+  const completed = targets.filter(c =>  c.projectStatus === 'Completed');
+  const opt = c => '<option value="' + c.id + '">' + c.name +
+    (c.projectName ? ' \u2013 ' + c.projectName : '') +
+    (c.phone ? ' (' + c.phone + ')' : '') +
+    (c.projectStatus ? ' [' + c.projectStatus + ']' : '') + '</option>';
+
+  let optHtml = '<option value="">-- Select Customer --</option>';
+  if (active.length)    optHtml += '<optgroup label="Active Projects ('+active.length+')">'+ active.map(opt).join('') +'</optgroup>';
+  if (others.length)    optHtml += '<optgroup label="Other Customers ('+others.length+')">'+ others.map(opt).join('') +'</optgroup>';
+  if (completed.length) optHtml += '<optgroup label="Completed Projects ('+completed.length+')">'+ completed.map(opt).join('') +'</optgroup>';
+  if (!active.length && !others.length && !completed.length) optHtml += '<option value="" disabled>No other customers found</option>';
+
+  const modalBody = document.getElementById('modalBody');
+  modalBody.innerHTML = `
+    <h3 style="color:#c19a6b;margin-bottom:16px;"><i class="fas fa-copy"></i> Copy Estimate to Another Customer</h3>
+    <div style="background:#0d0d0d;border:1px solid #333;border-radius:8px;padding:12px;margin-bottom:20px;font-size:13px;color:#aaa;line-height:2;">
+      <p style="margin:0;"><strong style="color:#888;">From:</strong> ${srcName}</p>
+      <p style="margin:0;"><strong style="color:#888;">Items:</strong> ${itemCount} products &nbsp;|&nbsp; <strong style="color:#888;">Total:</strong> \u20b9${total}</p>
+      <p style="margin:0;"><strong style="color:#888;">New Status:</strong> <span style="color:#FF9800;">Draft</span> (date reset to today)</p>
+    </div>
+    <div style="margin-bottom:12px;">
+      <label style="color:#aaa;font-size:13px;display:block;margin-bottom:6px;">Search Customer</label>
+      <div style="position:relative;margin-bottom:8px;">
+        <i class="fas fa-search" style="position:absolute;left:10px;top:50%;transform:translateY(-50%);color:#555;font-size:12px;pointer-events:none;"></i>
+        <input id="copyCustSearch" placeholder="Search by name, phone or project\u2026"
+          style="width:100%;padding:10px 10px 10px 32px;background:#0a0a0a;border:1px solid #333;color:#fff;border-radius:6px;font-size:14px;box-sizing:border-box;"
+          oninput="_copyEstimateFilterCustomers()">
+      </div>
+      <select id="copyCustSelect" size="7"
+        style="width:100%;background:#0a0a0a;border:1px solid #333;color:#fff;border-radius:6px;font-size:13px;padding:4px;">
+        ${optHtml}
+      </select>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:16px;">
+      <button onclick="_confirmCopyEstimate()" class="btn-primary" style="flex:1;"><i class="fas fa-copy"></i> Copy Estimate</button>
+      <button onclick="closeModal()" style="padding:12px 20px;background:#333;color:#aaa;border:none;border-radius:6px;cursor:pointer;font-size:14px;font-weight:600;">Cancel</button>
+    </div>
+  `;
+  document.getElementById('modal').style.display = 'block';
+}
+
+function _copyEstimateFilterCustomers() {
+  const q = (document.getElementById('copyCustSearch')?.value || '').toLowerCase().trim();
+  const allCustomers = getFromStorage(STORAGE_KEYS.customers);
+  const allEstimates = getFromStorage(STORAGE_KEYS.estimates);
+  const src = allEstimates[_copySrcIdx];
+  const targets = allCustomers.filter(c => c.name && c.id !== (src ? src.customerId : null));
+  const hit = c => !q ||
+    (c.name || '').toLowerCase().includes(q) ||
+    (c.phone || '').includes(q) ||
+    (c.projectName || '').toLowerCase().includes(q);
+  const ACT_ST    = ['Approved', 'InProgress', 'Started'];
+  const active    = targets.filter(c => hit(c) &&  ACT_ST.includes(c.projectStatus));
+  const others    = targets.filter(c => hit(c) && !ACT_ST.includes(c.projectStatus) && c.projectStatus !== 'Completed');
+  const completed = targets.filter(c => hit(c) &&  c.projectStatus === 'Completed');
+  const opt = c => '<option value="' + c.id + '">' + c.name +
+    (c.projectName ? ' \u2013 ' + c.projectName : '') +
+    (c.phone ? ' (' + c.phone + ')' : '') +
+    (c.projectStatus ? ' [' + c.projectStatus + ']' : '') + '</option>';
+  let html = '<option value="">-- Select Customer --</option>';
+  if (active.length)    html += '<optgroup label="Active Projects (' + active.length + ')">'+ active.map(opt).join('') +'</optgroup>';
+  if (others.length)    html += '<optgroup label="Other Customers (' + others.length + ')">'+ others.map(opt).join('') +'</optgroup>';
+  if (completed.length) html += '<optgroup label="Completed Projects (' + completed.length + ')">'+ completed.map(opt).join('') +'</optgroup>';
+  if (!active.length && !others.length && !completed.length)
+    html += q ? '<option value="" disabled>No customers match \u201c' + q + '\u201d</option>'
+              : '<option value="" disabled>No other customers found</option>';
+  if (sel) sel.innerHTML = html;
+}
+
+function _confirmCopyEstimate() {
+  const sel      = document.getElementById('copyCustSelect');
+  const newCustId = sel ? parseInt(sel.value) : 0;
+  if (!newCustId) { alert('Please select a target customer.'); return; }
+  const allEstimates = getFromStorage(STORAGE_KEYS.estimates);
+  const allCustomers = getFromStorage(STORAGE_KEYS.customers);
+  const src = allEstimates[_copySrcIdx];
+  if (!src) { alert('Source estimate not found!'); return; }
+  const newCust = allCustomers.find(c => c.id === newCustId);
+  if (!newCust) { alert('Target customer not found!'); return; }
+  const srcName = (allCustomers.find(c => c.id === src.customerId) || {}).name || src.customerName || 'unknown';
+  const copy = JSON.parse(JSON.stringify(src));
+  copy.id             = Date.now();
+  copy.customerId     = newCustId;
+  copy.customerName   = newCust.name;
+  copy.customerEmail  = newCust.email || '';
+  copy.customerPhone  = newCust.phone || '';
+  copy.date           = new Date().toLocaleDateString('en-IN');
+  copy.lastModified   = new Date().toISOString();
+  copy.status         = 'Draft';
+  copy.revisionNumber = _nextEstimateRevision(allEstimates, { customerId: newCustId });
+  copy.approvedValue  = undefined;
+  copy.payments       = [];
+  copy.notes          = src.notes || '';
+  allEstimates.push(copy);
+  saveToStorage(STORAGE_KEYS.estimates, allEstimates);
+  closeModal();
+  loadEstimates();
+  alert('\u2705 Estimate copied to ' + newCust.name + ' as Draft.\n\nYou can edit it from the estimates list.');
 }
 
 function deleteEstimate(index) {
@@ -3808,19 +4113,33 @@ function editProductFromView(estimateIndex, productId) {
 
   // Build edit modal - use pricingConfiguration from getPricingConfiguration() (respects saved config)
   const _pricingConfig = (typeof getPricingConfiguration === 'function') ? getPricingConfiguration() : null;
-  const _hwRates = (_pricingConfig && _pricingConfig.hardwareRates) ? _pricingConfig.hardwareRates : HARDWARE_RATES;
 
   // Room-specific product options
   const _roomProducts = (_EDIT_ROOM_PRODUCTS || {})[product.roomName] || _EDIT_ROOM_PRODUCTS_DEFAULT || [];
   const _allProdOpts  = [...new Set([..._roomProducts, product.productType])];
-  const plywoodOpts   = ['MR Grade','HDHMR','BWR Grade','BWP Grade','Marine Grade','WPC'].map(v =>
-    `<option value="${v}" ${product.materials.plywood === v ? 'selected' : ''}>${v}</option>`).join('');
-  const laminateOpts  = ['Matte Finish','Gloss Finish','Textured Laminate','High Gloss','Acrylic','Veneer Finish'].map(v =>
+
+  // Build dropdown options — always include the product's CURRENT value so it is pre-selected
+  // even if the stored value isn't in the standard list (e.g. 'BWP Grade', 'Basic' hardware)
+  const _stdPlywood  = ['MR Grade','HDHMR','BWR Grade','BWP Grade','Marine Grade','WPC'];
+  const _stdLaminate = ['Matte Finish','Gloss Finish','Textured Laminate','High Gloss','Acrylic','Veneer Finish'];
+  const _plyList  = [...new Set([..._stdPlywood,  product.materials.plywood ].filter(Boolean))];
+  const _lamList  = [...new Set([..._stdLaminate, product.materials.laminate].filter(Boolean))];
+
+  const _hwRates = (_pricingConfig && _pricingConfig.hardwareRates) ? _pricingConfig.hardwareRates : HARDWARE_RATES;
+  // Include current hardware in options even if not in configured rates
+  const _hwKeys  = [...new Set([...Object.keys(_hwRates), product.materials.hardware].filter(Boolean))];
+
+  const plywoodOpts   = _plyList.map(v =>
+    `<option value="${v}" ${product.materials.plywood  === v ? 'selected' : ''}>${v}</option>`).join('');
+  const laminateOpts  = _lamList.map(v =>
     `<option value="${v}" ${product.materials.laminate === v ? 'selected' : ''}>${v}</option>`).join('');
-  const hardwareOpts  = Object.keys(_hwRates).map(v =>
-    `<option value="${v}" ${product.materials.hardware === v ? 'selected' : ''}>${v} (+₹${_hwRates[v]}/sq.ft)</option>`).join('');
+  const hardwareOpts  = _hwKeys.map(v =>
+    `<option value="${v}" ${product.materials.hardware === v ? 'selected' : ''}>${v} (+₹${(_hwRates[v]||0)}/sq.ft)</option>`).join('');
   const productTypeOpts = _allProdOpts.map(v =>
     `<option value="${v}" ${product.productType === v ? 'selected' : ''}>${v}</option>`).join('');
+
+  const isManualProduct = product.manualRate > 0;
+  const isLumpsumProduct = isManualProduct && product.manualQty === 1 && (product.notes || '').startsWith('Lump sum:');
 
   const modalBody = document.getElementById('modalBody');
   modalBody.innerHTML = `
@@ -3840,44 +4159,70 @@ function editProductFromView(estimateIndex, productId) {
         </div>
       </div>
 
-      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:15px; margin-bottom:15px;">
-        <div>
-          <label style="color:#aaa; font-size:13px;">Width (inches)</label>
-          <input id="vpCalcWidth" type="number" value="${product.dimensions.width}" step="0.5" min="0" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">
-        </div>
-        <div>
-          <label style="color:#aaa; font-size:13px;">Height (inches)</label>
-          <input id="vpCalcHeight" type="number" value="${product.dimensions.height}" step="0.5" min="0" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">
-        </div>
-        <div>
-          <label style="color:#aaa; font-size:13px;">Depth (inches)</label>
-          <input id="vpCalcDepth" type="number" value="${product.dimensions.depth}" step="0.5" min="0" oninput="window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">
-        </div>
-      </div>
-
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:15px; margin-bottom:15px;">
-        <div>
-          <label style="color:#aaa; font-size:13px;">Plywood Type</label>
-          <select id="vpCalcPlywood" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">${plywoodOpts}</select>
-        </div>
-        <div>
-          <label style="color:#aaa; font-size:13px;">Laminate Type</label>
-          <select id="vpCalcLaminate" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">${laminateOpts}</select>
+      <!-- Manual rate section (Qty × Rate / Lump Sum) -->
+      <div id="vpManualSection" style="display:${isManualProduct ? 'block' : 'none'};">
+        <div style="background:#1a1209; border:1px solid #FF980055; border-radius:6px; padding:12px; margin-bottom:15px;">
+          <p style="color:#FF9800; font-size:12px; font-weight:600; margin:0 0 10px 0;"><i class="fas fa-calculator"></i> ${isLumpsumProduct ? 'Lump Sum Amount' : 'Qty × Rate Pricing'}</p>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+            <div>
+              <label style="color:#aaa; font-size:13px;">Quantity <span style="color:#666; font-size:11px;">(units${isLumpsumProduct ? ' — set 1 for lump sum' : ''})</span></label>
+              <input id="vpCalcManualQty" type="number" min="0" step="any" value="${product.manualQty || ''}" placeholder="e.g. 5" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #FF980088; color:#fff; border-radius:4px; margin-top:5px;">
+            </div>
+            <div>
+              <label style="color:#aaa; font-size:13px;">Rate per unit (₹) <span style="color:#666; font-size:11px;">${isLumpsumProduct ? '(total amount for lump sum)' : ''}</span></label>
+              <input id="vpCalcManualRate" type="number" min="0" step="any" value="${product.manualRate || ''}" placeholder="e.g. 3500" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #FF980088; color:#fff; border-radius:4px; margin-top:5px;">
+            </div>
+          </div>
         </div>
       </div>
 
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:15px; margin-bottom:20px;">
-        <div>
-          <label style="color:#aaa; font-size:13px;">Hardware</label>
-          <select id="vpCalcHardware" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">${hardwareOpts}</select>
+      <!-- Dimension-based section -->
+      <div id="vpDimensionSection" style="display:${isManualProduct ? 'none' : 'block'};">
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:15px; margin-bottom:15px;">
+          <div>
+            <label style="color:#aaa; font-size:13px;">Width (inches)</label>
+            <input id="vpCalcWidth" type="number" value="${product.dimensions.width}" step="0.5" min="0" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">
+          </div>
+          <div>
+            <label style="color:#aaa; font-size:13px;">Height (inches)</label>
+            <input id="vpCalcHeight" type="number" value="${product.dimensions.height}" step="0.5" min="0" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">
+          </div>
+          <div>
+            <label style="color:#aaa; font-size:13px;">Depth (inches)</label>
+            <input id="vpCalcDepth" type="number" value="${product.dimensions.depth}" step="0.5" min="0" oninput="window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">
+          </div>
         </div>
-        <div>
-          <label style="color:#aaa; font-size:13px;">Custom Rate ₹/sq.ft <span style="color:#555;font-size:11px;">(overrides config — customer-specific)</span></label>
-          <input id="vpCalcCustomRate" type="number" min="0" step="any" value="${product.customRate||''}" placeholder="e.g. 950 (leave blank for auto)" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #c19a6b44; color:#fff; border-radius:4px; margin-top:5px;">
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:15px; margin-bottom:15px;">
+          <div>
+            <label style="color:#aaa; font-size:13px;">Plywood Type</label>
+            <select id="vpCalcPlywood" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">${plywoodOpts}</select>
+          </div>
+          <div>
+            <label style="color:#aaa; font-size:13px;">Laminate Type</label>
+            <select id="vpCalcLaminate" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">${laminateOpts}</select>
+          </div>
         </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:15px; margin-bottom:15px;">
+          <div>
+            <label style="color:#aaa; font-size:13px;">Hardware</label>
+            <select id="vpCalcHardware" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">${hardwareOpts}</select>
+          </div>
+          <div>
+            <label style="color:#aaa; font-size:13px;">Custom Rate ₹/sq.ft <span style="color:#555;font-size:11px;">(overrides config)</span></label>
+            <input id="vpCalcCustomRate" type="number" min="0" step="any" value="${product.customRate||''}" placeholder="e.g. 950 (leave blank for auto)" oninput="vpRecalc(); window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #c19a6b44; color:#fff; border-radius:4px; margin-top:5px;">
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom:15px;">
+        <label style="color:#aaa; font-size:13px;">Notes</label>
+        <input id="vpCalcNotes" type="text" value="${(product.notes || '').replace(/"/g, '&quot;')}" placeholder="Special notes..." oninput="window._modalUnsavedChanges=true;" style="width:100%; padding:10px; background:#1a1a1a; border:1px solid #333; color:#fff; border-radius:4px; margin-top:5px;">
       </div>
 
       <!-- Live Cost Preview -->
+      <input type="hidden" id="vpCalcChannel" value="${product.materials?.channelGrade || ''}">
       <div id="vpCostPreview" style="background:#111; border:1px solid #333; border-radius:6px; padding:15px; margin-bottom:20px; font-size:13px; color:#aaa; line-height:2;">
         Loading...
       </div>
@@ -3956,6 +4301,7 @@ function vpRecalc() {
       } else if (HARDWARE_RATES[hardware] !== undefined) {
         hardwareAddOn = HARDWARE_RATES[hardware];
       }
+      hardwareAddOn += pricingConfig?.channelRates?.[document.getElementById('vpCalcChannel')?.value || 'Standard'] ?? 0;
     }
   }
 
@@ -3985,24 +4331,26 @@ function saveProductFromView(estimateIndex, productId) {
   // Use saved pricing configuration, fall back to global constants
   const pricingConfig = (typeof getPricingConfiguration === 'function') ? getPricingConfiguration() : null;
 
-  const width       = parseFloat(document.getElementById('vpCalcWidth').value) || 0;
-  const height      = parseFloat(document.getElementById('vpCalcHeight').value) || 0;
-  const depth       = parseFloat(document.getElementById('vpCalcDepth').value) || 0;
-  const plywood     = document.getElementById('vpCalcPlywood').value;
-  const laminate    = document.getElementById('vpCalcLaminate').value;
-  const hardware    = document.getElementById('vpCalcHardware').value;
   const productType = document.getElementById('vpCalcProductType').value;
   const roomName    = document.getElementById('vpCalcRoomName').value.trim();
-  const customRate  = parseFloat(document.getElementById('vpCalcCustomRate')?.value) || 0;
 
   if (!roomName) { alert('Please enter a Room Name.'); return; }
 
-  // Read manual-rate fields if the manual section is visible
+  // Detect mode from visible section
   const _manualSec    = document.getElementById('vpManualSection');
   const isManualMode  = _manualSec && _manualSec.style.display !== 'none';
+
   const manualQtyVal  = parseFloat(document.getElementById('vpCalcManualQty')?.value) || 0;
   const manualRateVal = parseFloat(document.getElementById('vpCalcManualRate')?.value) || 0;
-  const notesVal      = (document.getElementById('vpCalcNotes')?.value || '').trim();
+  const notesRaw      = (document.getElementById('vpCalcNotes')?.value || '').trim();
+
+  const width       = parseFloat(document.getElementById('vpCalcWidth')?.value) || 0;
+  const height      = parseFloat(document.getElementById('vpCalcHeight')?.value) || 0;
+  const depth       = parseFloat(document.getElementById('vpCalcDepth')?.value) || 0;
+  const plywood     = document.getElementById('vpCalcPlywood')?.value  || '';
+  const laminate    = document.getElementById('vpCalcLaminate')?.value || '';
+  const hardware    = document.getElementById('vpCalcHardware')?.value || '';
+  const customRate  = parseFloat(document.getElementById('vpCalcCustomRate')?.value) || 0;
 
   if (!isManualMode && (width <= 0 || height <= 0)) {
     alert('Please enter valid Width and Height.'); return;
@@ -4011,11 +4359,11 @@ function saveProductFromView(estimateIndex, productId) {
     alert('Please enter valid Qty and Rate.'); return;
   }
 
-  const area = isManualMode ? manualQtyVal : Math.ceil((width * height) / 144);
+  let area = isManualMode ? manualQtyVal : Math.ceil((width * height) / 144);
 
-  let combinationRate = 0, hardwareAddOn = 0, ratePerSqFt = 0, materialCost = 0, total = 0;
+  let combinationRate = 0, hardwareAddOn = 0, channelAddOn = 0, ratePerSqFt = 0, materialCost = 0, total = 0;
+  let _vpCombinationRateFound = false; // used below after existingProd is resolved
   if (isManualMode) {
-    // Qty × Rate product (Granite / Tiles / Global Add-ons)
     ratePerSqFt  = manualRateVal;
     materialCost = manualQtyVal * manualRateVal;
     total        = materialCost;
@@ -4025,25 +4373,29 @@ function saveProductFromView(estimateIndex, productId) {
     if (customRate > 0) {
       combinationRate = customRate;
       hardwareAddOn   = 0;
+      _vpCombinationRateFound = true; // explicit custom rate is always valid
     } else {
       const overrideRate = pricingConfig?.itemOverrides?.[`${roomName}||${productType}`];
       if (overrideRate !== undefined && overrideRate > 0) {
         combinationRate = overrideRate;
         hardwareAddOn   = 0;
+        _vpCombinationRateFound = true; // item override is always valid
       } else {
+        // Look up combination rate; track whether a match was found
         if (pricingConfig?.combinationRates?.[plywood]?.[laminate] !== undefined) {
-          combinationRate = pricingConfig.combinationRates[plywood][laminate];
+          combinationRate = pricingConfig.combinationRates[plywood][laminate]; _vpCombinationRateFound = true;
         } else if (COMBINATION_RATES[plywood]?.[laminate] !== undefined) {
-          combinationRate = COMBINATION_RATES[plywood][laminate];
+          combinationRate = COMBINATION_RATES[plywood][laminate]; _vpCombinationRateFound = true;
         }
         if (pricingConfig?.hardwareRates?.[hardware] !== undefined) {
           hardwareAddOn = pricingConfig.hardwareRates[hardware];
         } else if (HARDWARE_RATES[hardware] !== undefined) {
           hardwareAddOn = HARDWARE_RATES[hardware];
         }
+        channelAddOn = pricingConfig?.channelRates?.[document.getElementById('vpCalcChannel')?.value || 'Standard'] ?? 0;
       }
     }
-    ratePerSqFt  = combinationRate + hardwareAddOn;
+    ratePerSqFt  = combinationRate + hardwareAddOn + channelAddOn;
     materialCost = area * ratePerSqFt;
     total        = materialCost;
   }
@@ -4076,7 +4428,34 @@ function saveProductFromView(estimateIndex, productId) {
 
   // Update the product in place - preserve all existing fields not being changed here
   const existingProd = estimate.products[prodIdx];
-  estimate.products[prodIdx] = {
+
+  // If the combination-rate lookup above found nothing (e.g. plywood type missing from constants),
+  // preserve the product's existing saved rate so editing a dimension doesn't zero out the cost.
+  if (!isManualMode && !_vpCombinationRateFound && existingProd.costs?.combinationRate > 0) {
+    combinationRate = existingProd.costs.combinationRate;
+    ratePerSqFt     = combinationRate + hardwareAddOn + channelAddOn;
+    materialCost    = area * ratePerSqFt;
+    total           = materialCost;
+  }
+
+  // Keep area consistent with the wizard, which prices by Custom Qty when one is set
+  if (!isManualMode && existingProd.customQty > 0) {
+    area         = Math.ceil(existingProd.customQty);
+    materialCost = area * ratePerSqFt;
+    total        = materialCost;
+  }
+
+  // Build notes: for manual mode auto-generate calc string unless user typed a custom note
+  let notesVal = notesRaw;
+  if (isManualMode && !notesRaw) {
+    const isLumpsum = manualQtyVal === 1;
+    notesVal = isLumpsum
+      ? `Lump sum: ₹${manualRateVal.toLocaleString('en-IN')}`
+      : `${manualQtyVal} × ₹${manualRateVal}`;
+  }
+
+  const products = [...estimate.products];
+  products[prodIdx] = {
     ...existingProd,
     productType,
     roomName,
@@ -4091,10 +4470,13 @@ function saveProductFromView(estimateIndex, productId) {
     } : {
       materials: {
         ...existingProd.materials,  // preserve channelGrade, handles, hardwareCompany, plywoodCompany
-        plywood, laminate, hardware
+        // Fall back to existing values if dropdown read was empty (prevents accidental overwrite)
+        plywood:  plywood  || existingProd.materials.plywood,
+        laminate: laminate || existingProd.materials.laminate,
+        hardware: hardware || existingProd.materials.hardware
       },
       ratePerSqFt,
-      costs: { combinationRate, hardwareAddOn, materialCost, total },
+      costs: { combinationRate, hardwareAddOn, channelAddOn, materialCost, total },
       customRate: customRate > 0 ? customRate : 0,
       customQty:  existingProd.customQty || 0,
       manualRate: 0,
@@ -4102,28 +4484,20 @@ function saveProductFromView(estimateIndex, productId) {
     })
   };
 
-  // Find actual index in full array and update
-  const actualIndex = estimates.findIndex(e => e.id === estimate.id || (e.customerId === estimate.customerId && e.date === estimate.date && e.revisionNumber === estimate.revisionNumber));
-  
-  if (actualIndex === -1) {
-    alert('Could not locate estimate in storage!');
-    return;
-  }
-  
-  // Update in full array
-  estimates[actualIndex].products = estimate.products;
-  estimates[actualIndex].total = estimate.products.reduce((sum, p) => sum + p.costs.total, 0).toFixed(2);
-  estimates[actualIndex].lastModified = new Date().toISOString();
+  _saveProductRevision(estimates, estimate, products, customers, user);
+}
 
+function _saveProductRevision(estimates, estimate, products, customers, user) {
+  const total = products.reduce((sum, product) => sum + product.costs.total, 0).toFixed(2);
+  const revised = _appendEstimateRevision(estimates, estimate, { products, total });
+  if (!revised) return;
   saveToStorage(STORAGE_KEYS.estimates, estimates);
   window._modalUnsavedChanges = false;
   loadEstimates();
+  if (typeof loadCustomers === 'function') loadCustomers();
   loadDashboardData();
-
-  alert(`✓ Product updated!\n\n${productType} - ${roomName}\nNew Total: ₹${total.toLocaleString('en-IN')}\nEstimate Grand Total: ₹${parseFloat(estimate.total).toLocaleString('en-IN')}`);
-
-  // Reopen view modal to show updated data
-  viewEstimate(estimateIndex);
+  alert(`Quote revision #${revised.revisionNumber || 1} saved.`);
+  viewEstimate(_estimateRoleScope(estimates, customers, user).indexOf(revised));
 }
 
 // Remove a single product directly from View Estimate modal
@@ -4136,25 +4510,10 @@ function removeProductFromView(estimateIndex, productId) {
     return;
   }
   
-  let estimates = getFromStorage(STORAGE_KEYS.estimates);
+  const estimates = getFromStorage(STORAGE_KEYS.estimates);
   const customers = getFromStorage(STORAGE_KEYS.customers);
-  
-  // Apply same filtering as loadEstimates
-  if (user && user.role === 'manager') {
-    const managerCustomerIds = customers
-      .filter(c => c.managerId == user.managerId)
-      .map(c => c.id);
-    estimates = estimates.filter(e => managerCustomerIds.includes(e.customerId));
-  } else if (user && user.role === 'customer') {
-    const customerId = user.customerId || null;
-    if (customerId) {
-      estimates = estimates.filter(e => e.customerId === customerId);
-    } else {
-      estimates = estimates.filter(e => e.customerEmail === user.email);
-    }
-  }
-  
-  const estimate = estimates[estimateIndex];
+  const estimate = _estimateRoleScope(estimates, customers, user)[estimateIndex];
+  if (!estimate) return;
   
   // Prevent managers from removing products from closed estimates (admin has full access)
   const CLOSED_STATUSES = ['Approved', 'Completed', 'NA', 'Rejected'];
@@ -4165,29 +4524,72 @@ function removeProductFromView(estimateIndex, productId) {
   
   const product   = estimate.products.find(p => p.id === productId);
 
-  if (!confirm(`Remove "${product ? product.productType + ' - ' + product.roomName : 'this product'}" from the estimate?`)) return;
+  if (!product || !confirm(`Remove "${product.productType} - ${product.roomName}" from the quote?`)) return;
+  _saveProductRevision(estimates, estimate, estimate.products.filter(p => p.id !== productId), customers, user);
+}
 
-  estimate.products = estimate.products.filter(p => p.id !== productId);
-  
-  // Find actual index in full array and update
-  const allEstimates = getFromStorage(STORAGE_KEYS.estimates);
-  const actualIndex = allEstimates.findIndex(e => e.id === estimate.id || (e.customerId === estimate.customerId && e.date === estimate.date && e.revisionNumber === estimate.revisionNumber));
-  
-  if (actualIndex === -1) {
-    alert('Could not locate estimate in storage!');
-    return;
+const ESTIMATE_TERMS_SECTIONS = [
+  {
+    title: '1. MATERIAL SPECIFICATIONS - WARDROBE & LOFT',
+    bullets: [
+      'Structure: ISI-marked 18mm/19mm plywood, as specified in the estimate. Termite resistance as declared by the manufacturer.',
+      'Back panel: 6mm plywood.',
+      'Shutters: 16mm HDHMR board.',
+      'Inside finish: 0.8mm laminate.',
+      'Outside finish: 1mm decorative laminate, as approved by the customer.',
+      'Edges: 1mm/2mm PVC edge banding with machine finish, suitable for the component.',
+      'Hardware: Hinges, channels, locks, handles, hanger rod and basic fittings as specified in the estimate. Soft-close fittings only where mentioned.',
+      'Adhesive: Suitable Pidilite adhesive for the application.',
+      'Brands, grades and hardware models will be mentioned in the respective item descriptions wherever required. Any substitution requires customer approval.'
+    ]
+  },
+  {
+    title: '2. PRICE ALLOWANCES & EXCLUSIONS',
+    bullets: [
+      'Laminate allowance: Up to ₹1,600 per sheet.',
+      'Handle allowance: Up to ₹800 per piece.',
+      'Knob allowance: Up to ₹300 per piece.',
+      'Selections exceeding these allowances will be charged extra after customer approval.',
+      'CNC work, Duco/deco painting, other painting, plumbing and electrical work are excluded unless separately mentioned in the estimate.',
+      'Special organisers, pull-out accessories, wardrobe lifts, sensor lights and additional fittings are excluded unless specifically mentioned.',
+      'Transport, installation, dismantling, civil work, appliance installation and debris disposal will be covered only as specified in the estimate.',
+      'Final cleaning: Provided once only, where mentioned in the estimate. Additional cleaning visits will be charged separately after customer approval.'
+    ]
+  },
+  {
+    title: '3. ESTIMATE & EXECUTION TERMS',
+    bullets: [
+      'GST: GST, if applicable, will be charged extra at the applicable rate and shown separately in the invoice.',
+      'Estimate validity: 20 days from the quotation date.',
+      'Payment terms: As per the payment milestones stated in the estimate.',
+      'Execution: Work will follow approved drawings, finish selections and final site measurements.',
+      'Changes/additions: Changes affecting cost or completion time require written customer approval before execution.',
+      'Finish selection: Physical samples will be used for approval, as colours and textures may appear different in photographs or digital designs.',
+      'Site readiness: Agreed site access, electricity and a dry working area must be available.',
+      'Completion period: Expected within 45-60 days from the agreed commencement date, subject to site readiness, material availability, timely payments and approvals.',
+      'Manual work: Interior execution involves manual craftsmanship. Certain tasks may require additional time for fitting, finishing and quality checks. Any resulting schedule changes will be communicated to the customer.',
+      'Leakage, pending civil work, restricted access or customer-requested changes may also affect the completion schedule.'
+    ]
+  },
+  {
+    title: '4. CARE, USAGE & WARRANTY',
+    bullets: [
+      'Avoid standing water, prolonged dampness and direct heat on furniture surfaces.',
+      'Clean using a soft, lightly damp cloth and dry immediately. Avoid abrasive cleaners and harsh chemicals.',
+      'Avoid excessive loading of shelves, drawers and hanger rods.',
+      'Operate shutters and drawers gently; do not force or slam fittings.',
+      'Report water leakage promptly to prevent damage.',
+      'Workmanship warranty: 5 years from handover, covering defects arising from workmanship under normal use.',
+      'Damage caused by leakage, misuse, excessive loading, external impact or unauthorised alterations is excluded from the workmanship warranty.',
+      'Material and hardware warranties will follow the respective manufacturers’ written terms.'
+    ]
   }
-  
-  allEstimates[actualIndex].products = estimate.products;
-  allEstimates[actualIndex].total = estimate.products.reduce((sum, p) => sum + p.costs.total, 0).toFixed(2);
-  allEstimates[actualIndex].lastModified = new Date().toISOString();
+];
 
-  saveToStorage(STORAGE_KEYS.estimates, allEstimates);
-  loadEstimates();
-  loadDashboardData();
-
-  alert('? Product removed. Estimate total updated.');
-  viewEstimate(estimateIndex);
+function _estimateExportName(customerName, estimate) {
+  const name = customerName.replace(/[\s<>:"/\\|?*]+/g, '_');
+  const quoteDate = String(estimate.date || 'undated').replace(/[^\dA-Za-z-]+/g, '-');
+  return `InteriorCrew_Estimate_${name}_Rev-${Number(estimate.revisionNumber) || 1}_${quoteDate}`;
 }
 
 function downloadEstimateExcel(index) {
@@ -4337,17 +4739,21 @@ function downloadEstimateExcel(index) {
         parseFloat(p.costs.total.toFixed(2))
       ]);
       
-      // Add material details as sub-row (indented)
-      data.push([
-        '',
-        `  Materials: ${p.materials.plywood}${p.materials.plywoodCompany ? ' (' + p.materials.plywoodCompany + ')' : ''} Plywood with ${p.materials.laminate} Laminate and ${p.materials.hardware}${p.materials.hardwareCompany ? ' (' + p.materials.hardwareCompany + ')' : ''} Hardware`,
-        '',
-        '',
-        '',
-        '',
-        '',
-        ''
-      ]);
+      // Add sub-row: materials for dimension-based products, qty×rate info for manual products
+      if (p.materials.plywood) {
+        data.push([
+          '',
+          `  Materials: ${p.materials.plywood}${p.materials.plywoodCompany ? ' (' + p.materials.plywoodCompany + ')' : ''} Plywood with ${p.materials.laminate} Laminate and ${p.materials.hardware}${p.materials.hardwareCompany ? ' (' + p.materials.hardwareCompany + ')' : ''} Hardware`,
+          '', '', '', '', '', ''
+        ]);
+      } else if (p.manualRate > 0) {
+        const isLumpsum = p.manualQty === 1 && (p.notes || '').startsWith('Lump sum:');
+        data.push([
+          '',
+          isLumpsum ? `  Lump Sum: ₹${p.manualRate.toLocaleString('en-IN')}` : `  Qty: ${p.manualQty} units × ₹${p.manualRate.toLocaleString('en-IN')}/unit`,
+          '', '', '', '', '', ''
+        ]);
+      }
     });
     
     // Add spacing between room groups
@@ -4397,24 +4803,19 @@ function downloadEstimateExcel(index) {
     data.push([desc, '', '', '', '', '', pct + '%', '₹' + Math.round(_grandTotalRaw * pct / 100).toLocaleString('en-IN')]);
   });
 
-  // ── Material Specifications ──────────────────────────
+  // ── Estimate terms ───────────────────────────────────
   data.push(['', '', '', '', '', '', '', '']);
-  const matSpecSectionRow = data.length;
-  data.push(['MATERIAL SPECIFICATIONS (Wardrobe & Loft)', '', '', '', '', '', '', '']);
-  const _matSpecItems = [
-    ['Structure',         'ISI Grade plywood (19mm / 18mm) with ISI mark & termite resistant'],
-    ['Back panel',        '6mm plywood'],
-    ['Shutters',          '16mm block board'],
-    ['Finish – Inside',   '0.8mm laminate'],
-    ['Finish – Outside',  '1mm decorative laminate (or as selected)'],
-    ['Finish – Edges',    '2mm PVC edge banding (machine finish)'],
-    ['Hardware',          'Hinges, channels, locks and handles of standard quality; includes hanger rod and basic fittings'],
-    ['Adhesive',          'Pidilite quality bonding'],
-    ['Note',              'All materials, finishes and hardware will be selected as per planned area, design and requirement'],
-  ];
-  const matSpecStartRow = data.length;
-  _matSpecItems.forEach(([label, value]) => {
-    data.push([label + ':  ' + value, '', '', '', '', '', '', '']);
+  const matSpecRows = [];
+  ESTIMATE_TERMS_SECTIONS.forEach(section => {
+    const headingRow = data.length;
+    data.push([section.title, '', '', '', '', '', '', '']);
+    matSpecRows.push({ row: headingRow, isHeading: true, text: section.title });
+    section.bullets.forEach(text => {
+      const row = data.length;
+      const bullet = '• ' + text;
+      data.push([bullet, '', '', '', '', '', '', '']);
+      matSpecRows.push({ row, isHeading: false, text: bullet });
+    });
   });
 
   // Footer
@@ -4504,10 +4905,9 @@ function downloadEstimateExcel(index) {
   _payTerms.forEach(function(_, i) {
     merges.push({ s: { r: payTermsStartRow + i, c: 0 }, e: { r: payTermsStartRow + i, c: 5 } });
   });
-  // Material Specs merges
-  merges.push({ s: { r: matSpecSectionRow, c: 0 }, e: { r: matSpecSectionRow, c: 7 } });
-  _matSpecItems.forEach(function(_, i) {
-    merges.push({ s: { r: matSpecStartRow + i, c: 0 }, e: { r: matSpecStartRow + i, c: 7 } });
+  // Estimate terms merges
+  matSpecRows.forEach(function(item) {
+    merges.push({ s: { r: item.row, c: 0 }, e: { r: item.row, c: 7 } });
   });
 
   ws['!merges'] = merges;
@@ -4614,9 +5014,11 @@ function downloadEstimateExcel(index) {
         // Check if this is a room header row (merged cell at column 0-4)
         const isRoomHeader = col === 0 && ws[cell].v && typeof ws[cell].v === 'string' && 
                             !ws[cell].v.includes('Materials:') && !ws[cell].v.includes('Hardware:') &&
+                            !ws[cell].v.includes('Lump Sum:') && !ws[cell].v.includes('Qty:') &&
                             !ws[getCellAddress(row, 1)].v; // Column 1 is empty in room headers
         const isMaterialRow = ws[cell].v && typeof ws[cell].v === 'string' && 
-                             (ws[cell].v.includes('Materials:') || ws[cell].v.includes('Hardware:'));
+                             (ws[cell].v.includes('Materials:') || ws[cell].v.includes('Hardware:') ||
+                              ws[cell].v.includes('Lump Sum:') || ws[cell].v.includes('  Qty:'));
         
         if (isRoomHeader) {
           // Room header styling
@@ -4719,15 +5121,15 @@ function downloadEstimateExcel(index) {
     if (ws[ca]) ws[ca].s = { font: { name: 'Calibri', sz: 10 }, fill: { fgColor: { rgb: fc } }, border: bd, alignment: { horizontal: 'right', vertical: 'center' } };
     ws['!rows'][row] = { hpx: 22 };
   });
-  // Material Specs styles
-  const _msHdr1 = getCellAddress(matSpecSectionRow, 0);
-  if (ws[_msHdr1]) ws[_msHdr1].s = { font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: 'C19A6B' } }, alignment: { horizontal: 'center', vertical: 'center' } };
-  _matSpecItems.forEach(function(_, i) {
-    const row = matSpecStartRow + i;
-    const fc = (i % 2 === 0) ? 'FBE9E7' : 'FFF8F0';
-    const caL = getCellAddress(row, 0);
-    if (ws[caL]) ws[caL].s = { font: { name: 'Calibri', sz: 10 }, fill: { fgColor: { rgb: fc } }, alignment: { horizontal: 'left', vertical: 'center', wrapText: true } };
-    ws['!rows'][row] = { hpx: 22 };
+  // Estimate terms styles and wrapped row heights
+  matSpecRows.forEach(function(item, i) {
+    const cell = getCellAddress(item.row, 0);
+    if (ws[cell]) {
+      ws[cell].s = item.isHeading
+        ? { font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: 'C19A6B' } }, alignment: { horizontal: 'left', vertical: 'center', wrapText: true } }
+        : { font: { name: 'Calibri', sz: 10 }, fill: { fgColor: { rgb: (i % 2 === 0) ? 'FBE9E7' : 'FFF8F0' } }, alignment: { horizontal: 'left', vertical: 'center', wrapText: true } };
+    }
+    ws['!rows'][item.row] = { hpx: item.isHeading ? 24 : Math.max(28, Math.ceil(item.text.length / 105) * 15 + 8) };
   });
 
   // Footer styling
@@ -4814,7 +5216,7 @@ function downloadEstimateExcel(index) {
   XLSX.utils.book_append_sheet(wb, ws, 'Estimate');
   
   // Write file
-  XLSX.writeFile(wb, `InteriorCrew_Estimate_${customerName.replace(/\s+/g,'_')}_${estimate.date.replace(/\//g,'-')}.xlsx`);
+  XLSX.writeFile(wb, `${_estimateExportName(customerName, estimate)}.xlsx`);
 }
 
 // Generate PDF estimate for Manager and Customer roles
@@ -5063,16 +5465,23 @@ function downloadEstimatePDF(index) {
       
       yPos += 6;
       
-      // Material details row
-      doc.setFillColor(...grayColor);
-      doc.rect(10, yPos, 190, 5, 'F');
-      doc.setFontSize(7);
-      doc.setFont('helvetica', 'italic');
-      doc.setTextColor(100, 100, 100);
-      const materialText = `  Materials: ${p.materials.plywood}${p.materials.plywoodCompany ? ' (' + p.materials.plywoodCompany + ')' : ''} Plywood with ${p.materials.laminate} Laminate and ${p.materials.hardware}${p.materials.hardwareCompany ? ' (' + p.materials.hardwareCompany + ')' : ''} Hardware`;
-      const wrappedText = materialText.length > 85 ? materialText.substring(0, 85) + '...' : materialText;
-      doc.text(wrappedText, 12, yPos + 3.5);
-      yPos += 5;
+      // Sub-row: materials for dimension-based products, qty×rate for manual products
+      if (p.materials.plywood || p.manualRate > 0) {
+        const isLumpsum = p.manualRate > 0 && p.manualQty === 1 && (p.notes || '').startsWith('Lump sum:');
+        const subText = p.materials.plywood
+          ? `  Materials: ${p.materials.plywood}${p.materials.plywoodCompany ? ' (' + p.materials.plywoodCompany + ')' : ''} Plywood with ${p.materials.laminate} Laminate and ${p.materials.hardware}${p.materials.hardwareCompany ? ' (' + p.materials.hardwareCompany + ')' : ''} Hardware`
+          : isLumpsum
+            ? `  Lump Sum: Rs.${p.manualRate.toLocaleString('en-IN')}`
+            : `  Qty: ${p.manualQty} units x Rs.${p.manualRate.toLocaleString('en-IN')}/unit`;
+        doc.setFillColor(...grayColor);
+        doc.rect(10, yPos, 190, 5, 'F');
+        doc.setFontSize(7);
+        doc.setFont('helvetica', 'italic');
+        doc.setTextColor(100, 100, 100);
+        const wrappedText = subText.length > 85 ? subText.substring(0, 85) + '...' : subText;
+        doc.text(wrappedText, 12, yPos + 3.5);
+        yPos += 5;
+      }
     });
     
     yPos += 3;
@@ -5190,45 +5599,60 @@ function downloadEstimatePDF(index) {
   });
   yPos += 8;
 
-  // Material Specifications header
-  doc.setFillColor(...goldColor);
-  doc.setTextColor(...whiteColor);
-  doc.setFontSize(11);
-  doc.setFont('helvetica', 'bold');
-  doc.rect(10, yPos, 190, 8, 'F');
-  doc.text('MATERIAL SPECIFICATIONS (Wardrobe & Loft)', 105, yPos + 5.5, { align: 'center' });
-  yPos += 11;
-
-  const _matSpecPdfRows = [
-    ['Structure',        'ISI Grade plywood (19mm / 18mm) with ISI mark & termite resistant'],
-    ['Back panel',       '6mm plywood'],
-    ['Shutters',         '16mm block board'],
-    ['Finish – Inside',  '0.8mm laminate'],
-    ['Finish – Outside', '1mm decorative laminate (or as selected)'],
-    ['Finish – Edges',   '2mm PVC edge banding (machine finish)'],
-    ['Hardware',         'Hinges, channels, locks & handles of standard quality; includes hanger rod and basic fittings'],
-    ['Adhesive',         'Pidilite quality bonding'],
-    ['Note',             'All materials, finishes and hardware will be selected as per planned area, design and requirement'],
-  ];
-  _matSpecPdfRows.forEach(([label, value], i) => {
-    const rowBg = (i % 2 === 0) ? [251, 233, 231] : [255, 249, 249];
-    const valLines = doc.splitTextToSize(value, 138);
-    const rowH = Math.max(7, valLines.length * 4.5 + 2);
-    doc.setFillColor(...rowBg);
-    doc.rect(10, yPos, 45, rowH, 'F');
-    doc.rect(55, yPos, 145, rowH, 'F');
-    doc.setDrawColor(220, 220, 220); doc.setLineWidth(0.1);
-    doc.rect(10, yPos, 45, rowH); doc.rect(55, yPos, 145, rowH);
-    doc.setTextColor(...blackColor); doc.setFontSize(7.5);
+  const drawPageBorder = () => {
+    doc.setDrawColor(...blackColor);
+    doc.setLineWidth(1);
+    doc.rect(5, 5, 200, 287);
+  };
+  const startTermsPage = () => {
+    drawPageBorder();
+    doc.addPage();
+    yPos = 15;
+    doc.setFillColor(...goldColor);
+    doc.setTextColor(...whiteColor);
+    doc.setFontSize(10);
     doc.setFont('helvetica', 'bold');
-    doc.text(label, 12, yPos + 4.5);
-    doc.setFont('helvetica', 'italic');
-    doc.text(valLines, 57, yPos + 4.5, { lineHeightFactor: 1.4 });
-    yPos += rowH;
+    doc.rect(10, yPos, 190, 8, 'F');
+    doc.text('ESTIMATE TERMS (CONTINUED)', 105, yPos + 5.5, { align: 'center' });
+    yPos += 11;
+  };
+
+  ESTIMATE_TERMS_SECTIONS.forEach((section, sectionIndex) => {
+    if (yPos + 11 > 280) startTermsPage();
+    doc.setFillColor(...goldColor);
+    doc.setTextColor(...whiteColor);
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'bold');
+    doc.rect(10, yPos, 190, 8, 'F');
+    doc.text(section.title, 105, yPos + 5.5, { align: 'center' });
+    yPos += 10;
+
+    section.bullets.forEach((text, bulletIndex) => {
+      doc.setFontSize(7.5);
+      doc.setFont('helvetica', 'normal');
+      const lines = doc.splitTextToSize('- ' + text, 180);
+      const rowH = Math.max(7, lines.length * 4.2 + 2);
+      if (yPos + rowH > 280) startTermsPage();
+      const rowBg = (bulletIndex % 2 === 0) ? [251, 233, 231] : [255, 249, 249];
+      doc.setFillColor(...rowBg);
+      doc.rect(10, yPos, 190, rowH, 'F');
+      doc.setDrawColor(220, 220, 220);
+      doc.setLineWidth(0.1);
+      doc.rect(10, yPos, 190, rowH);
+      doc.setTextColor(...blackColor);
+      doc.text(lines, 12, yPos + 4.5, { lineHeightFactor: 1.35 });
+      yPos += rowH;
+    });
+    if (sectionIndex < ESTIMATE_TERMS_SECTIONS.length - 1) yPos += 3;
   });
 
-  // Footer on page 2 – fixed near bottom centre
-  yPos = Math.max(yPos + 8, 272);
+  // Footer follows the terms and moves to a fresh page if needed.
+  if (yPos + 13 > 284) {
+    startTermsPage();
+    yPos = 272;
+  } else {
+    yPos = Math.max(yPos + 8, 272);
+  }
   doc.setTextColor(...goldColor);
   doc.setFontSize(10);
   doc.setFont('helvetica', 'bold');
@@ -5238,13 +5662,10 @@ function downloadEstimatePDF(index) {
   doc.setTextColor(100, 100, 100);
   doc.text('For any queries, please contact us at interiorcrewco@gmail.com', 105, yPos, { align: 'center' });
 
-  // Border on page 2
-  doc.setDrawColor(...blackColor);
-  doc.setLineWidth(1);
-  doc.rect(5, 5, 200, 287);
+  drawPageBorder();
 
   // Save PDF
-  doc.save(`InteriorCrew_Estimate_${customerName.replace(/\s+/g,'_')}_${estimate.date.replace(/\//g,'-')}.pdf`);
+  doc.save(`${_estimateExportName(customerName, estimate)}.pdf`);
 }
 
 // Download all estimates for a specific customer
@@ -5279,7 +5700,7 @@ function downloadCustomerEstimates(customerId) {
 
   // Filter estimates for this customer by ID (within the role-filtered set)
   let customerEstimates = roleFilteredEstimates.filter(est => 
-    est.customerId === customerId || est.customerEmail === customer.email || est.customerName === customer.name
+    _estimateMatchesCustomer(est, customer)
   );
   
   if (customerEstimates.length === 0) {
@@ -5287,7 +5708,7 @@ function downloadCustomerEstimates(customerId) {
     return;
   }
   
-  // If there are approved estimates, only download those (single approved revision)
+  // If there are approved estimates, only download those revisions.
   const approvedEstimates = customerEstimates.filter(est => est.status === 'Approved');
   if (approvedEstimates.length > 0) {
     customerEstimates = approvedEstimates;
@@ -5490,24 +5911,19 @@ function downloadCustomerEstimatesExcel(customerId, customerEstimates, customer)
       data.push([desc, '', '', '', '', '', pct + '%', '₹' + Math.round(_grandTotalRaw * pct / 100).toLocaleString('en-IN')]);
     });
 
-    // ── Material Specifications ──────────────────────────
+    // ── Estimate terms ───────────────────────────────────
     data.push(['', '', '', '', '', '', '', '']);
-    const matSpecSectionRow = data.length;
-    data.push(['MATERIAL SPECIFICATIONS (Wardrobe & Loft)', '', '', '', '', '', '', '']);
-    const _matSpecItems = [
-      ['Structure',         'ISI Grade plywood (19mm / 18mm) with ISI mark & termite resistant'],
-      ['Back panel',        '6mm plywood'],
-      ['Shutters',          '16mm block board'],
-      ['Finish – Inside',   '0.8mm laminate'],
-      ['Finish – Outside',  '1mm decorative laminate (or as selected)'],
-      ['Finish – Edges',    '2mm PVC edge banding (machine finish)'],
-      ['Hardware',          'Hinges, channels, locks and handles of standard quality; includes hanger rod and basic fittings'],
-      ['Adhesive',          'Pidilite quality bonding'],
-      ['Note',              'All materials, finishes and hardware will be selected as per planned area, design and requirement'],
-    ];
-    const matSpecStartRow = data.length;
-    _matSpecItems.forEach(([label, value]) => {
-      data.push([label + ':  ' + value, '', '', '', '', '', '', '']);
+    const matSpecRows = [];
+    ESTIMATE_TERMS_SECTIONS.forEach(section => {
+      const headingRow = data.length;
+      data.push([section.title, '', '', '', '', '', '', '']);
+      matSpecRows.push({ row: headingRow, isHeading: true, text: section.title });
+      section.bullets.forEach(text => {
+        const row = data.length;
+        const bullet = '• ' + text;
+        data.push([bullet, '', '', '', '', '', '', '']);
+        matSpecRows.push({ row, isHeading: false, text: bullet });
+      });
     });
 
     // Footer
@@ -5591,10 +6007,9 @@ function downloadCustomerEstimatesExcel(customerId, customerEstimates, customer)
     _payTerms.forEach(function(_, i) {
       merges.push({ s: { r: payTermsStartRow + i, c: 0 }, e: { r: payTermsStartRow + i, c: 5 } });
     });
-    // Material Specs merges
-    merges.push({ s: { r: matSpecSectionRow, c: 0 }, e: { r: matSpecSectionRow, c: 7 } });
-    _matSpecItems.forEach(function(_, i) {
-      merges.push({ s: { r: matSpecStartRow + i, c: 0 }, e: { r: matSpecStartRow + i, c: 7 } });
+    // Estimate terms merges
+    matSpecRows.forEach(function(item) {
+      merges.push({ s: { r: item.row, c: 0 }, e: { r: item.row, c: 7 } });
     });
 
     ws['!merges'] = merges;
@@ -5785,15 +6200,15 @@ function downloadCustomerEstimatesExcel(customerId, customerEstimates, customer)
       if (ws[ca]) ws[ca].s = { font: { name: 'Calibri', sz: 10 }, fill: { fgColor: { rgb: fc } }, border: bd, alignment: { horizontal: 'right', vertical: 'center' } };
       ws['!rows'][row] = { hpx: 22 };
     });
-    // Material Specs styles
-    const _msHdr2 = getCellAddress(matSpecSectionRow, 0);
-    if (ws[_msHdr2]) ws[_msHdr2].s = { font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: 'C19A6B' } }, alignment: { horizontal: 'center', vertical: 'center' } };
-    _matSpecItems.forEach(function(_, i) {
-      const row = matSpecStartRow + i;
-      const fc = (i % 2 === 0) ? 'FBE9E7' : 'FFF8F0';
-      const caL = getCellAddress(row, 0);
-      if (ws[caL]) ws[caL].s = { font: { name: 'Calibri', sz: 10 }, fill: { fgColor: { rgb: fc } }, alignment: { horizontal: 'left', vertical: 'center', wrapText: true } };
-      ws['!rows'][row] = { hpx: 22 };
+    // Estimate terms styles and wrapped row heights
+    matSpecRows.forEach(function(item, i) {
+      const cell = getCellAddress(item.row, 0);
+      if (ws[cell]) {
+        ws[cell].s = item.isHeading
+          ? { font: { name: 'Calibri', sz: 11, bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: 'C19A6B' } }, alignment: { horizontal: 'left', vertical: 'center', wrapText: true } }
+          : { font: { name: 'Calibri', sz: 10 }, fill: { fgColor: { rgb: (i % 2 === 0) ? 'FBE9E7' : 'FFF8F0' } }, alignment: { horizontal: 'left', vertical: 'center', wrapText: true } };
+      }
+      ws['!rows'][item.row] = { hpx: item.isHeading ? 24 : Math.max(28, Math.ceil(item.text.length / 105) * 15 + 8) };
     });
 
     // Footer styling
@@ -5876,7 +6291,7 @@ function downloadCustomerEstimatesExcel(customerId, customerEstimates, customer)
       footer: 0.3
     };
     
-    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    XLSX.utils.book_append_sheet(wb, ws, sheetName, true);
   });
 
   XLSX.writeFile(wb, `${customer.name.replace(/\s+/g,'_')}_All_Estimates_${new Date().toISOString().split('T')[0]}.xlsx`);
